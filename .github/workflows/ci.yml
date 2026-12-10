@@ -37,7 +37,8 @@ jobs:
         run: npm run test:web
 
   frontend-e2e:
-    runs-on: ubuntu-latest
+    # Playwright 1.58 cannot install Chromium on the Ubuntu 26.04 image that ubuntu-latest now uses.
+    runs-on: ubuntu-24.04
     needs: backend-and-frontend-checks
     steps:
       - uses: actions/checkout@v7

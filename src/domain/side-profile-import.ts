@@ -11,6 +11,7 @@ export interface SideProfileAsset {
   caption?: string;
   sha256?: string;
   orientation?: string;
+  source?: string;
   sharedWith?: "standalone_iseries_modules";
 }
 
@@ -64,7 +65,7 @@ export function planSideProfileImport(
       caption: shared ? `User-approved shared ${ISERIES_SIDE_PROFILE_PART_NUMBER} side profile for standalone iSeries module ${part.partNumber}. Installed modules use the frame image.` : asset.caption ?? `Manufacturer side profile extracted from ${manifest.source}, page ${asset.page}.`,
       sortOrder: 0,
       isPrimary: true,
-      source: `${manifest.source}, page ${asset.page}${shared ? `; shared module ${ISERIES_SIDE_PROFILE_PART_NUMBER}` : ""}`,
+      source: asset.source ?? `${manifest.source}, page ${asset.page}${shared ? `; shared module ${ISERIES_SIDE_PROFILE_PART_NUMBER}` : ""}`,
       revision: asset.sha256
     };
     const previous = existing.find(row => row.id === input.id);
@@ -81,7 +82,7 @@ export function planSideProfileImport(
     if (!matches.length) { skip("Part number is absent from this database."); continue; }
     if (matches.length !== 1) { skip("Part number is ambiguous in this database."); continue; }
     const part = matches[0];
-    if (part.category !== "frame" && part.category !== "module") { skip("Part is not a connector frame or module."); continue; }
+    if (part.category !== "frame" && part.category !== "module" && part.category !== "strain-relief") { skip("Part is not a connector frame, module, or strain relief."); continue; }
     if (hasConflictingManufacturer(part)) { skip("Manufacturer metadata does not identify VPC."); continue; }
     record(asset, part);
   }

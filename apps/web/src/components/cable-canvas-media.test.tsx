@@ -237,4 +237,30 @@ describe("CableCanvas part side profiles", () => {
     expect(connector).not.toHaveClass(styles.connectorWithProfile);
     expect(line()).toHaveAttribute("y1", "68");
   });
+
+  it("draws the i1 strain-relief plate at drawing scale on the frame and uses a module plate as its own side view", () => {
+    const frame = { ...part("frame"), category: "frame" as const, partType: "RECEIVER", partNumber: "310128101", family: "i1" };
+    const plate = { ...part("plate"), category: "strain-relief" as const, partType: "STRAIN_RELIEF_PLATE", partNumber: "310113531", family: "i1/D1", attributes: {} };
+    const modulePart = { ...part("module"), partNumber: "510109300", family: "90 Series" };
+    const modulePlate = { ...part("module-plate"), category: "strain-relief" as const, partType: "STRAIN_RELIEF_PLATE", partNumber: "510109348", family: "QuadraPaddle", attributes: {} };
+    const connected = snapshot([
+      { id: "f", reference: "J1", libraryComponentId: frame.id, partNumber: frame.partNumber, strainReliefLibraryComponentId: plate.id, strainReliefPartNumber: plate.partNumber, pins: [], slots: [], location: { x: 20, y: 40 } },
+      { id: "m", reference: "J2", libraryComponentId: modulePart.id, partNumber: modulePart.partNumber, strainReliefLibraryComponentId: modulePlate.id, strainReliefPartNumber: modulePlate.partNumber, pins: [], location: { x: 240, y: 40 } }
+    ]);
+    render(<CableCanvas revisionId="relief-side-view" snapshot={connected} snapshotHash="hash" connectorCatalog={[frame, modulePart]} strainReliefCatalog={[plate, modulePlate]}
+      sideProfileMedia={[media(frame.id, { url: "/part-media/vpc-side-profiles/v2/310128101.png", orientation: "cable_exit_right", pixelWidth: 150, pixelHeight: 503 })]}
+      quickAddConnectorAction={async () => ({ ok: true, connectorCatalog: [] })} />);
+    const frameNode = screen.getByRole("button", { name: "Frame J1" });
+    const plateImage = within(frameNode).getByRole("img", { name: "VPC 310113531 side profile" });
+    expect(frameNode).toHaveStyle({ width: "78.732px", height: "78.732px" });
+    expect(parseFloat(plateImage.style.height)).toBeCloseTo(78.732 * 1.62 / 3.06, 2);
+    expect(parseFloat(plateImage.style.width)).toBeCloseTo(78.732 * 0.52 / 3.06, 2);
+    expect(parseFloat(plateImage.style.left) + parseFloat(plateImage.style.width)).toBeLessThan(78.732);
+    const moduleNode = screen.getByRole("button", { name: "Connector J2" });
+    const moduleImage = within(moduleNode).getByRole("img", { name: "VPC 510109348 side profile" });
+    expect(moduleNode).toHaveStyle({ width: "120px", height: "120px" });
+    expect(moduleImage).toHaveAttribute("width", "208");
+    expect(moduleImage).toHaveAttribute("height", "558");
+    expect(within(moduleNode).getAllByRole("img")).toHaveLength(1);
+  });
 });

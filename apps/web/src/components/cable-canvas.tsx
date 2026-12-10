@@ -9,8 +9,8 @@ import { isBlankModule } from "../../../../src/domain/library";
 import { SimInsertControls } from "@/components/sim-insert-controls";
 import { availableSimInserts, catalogModulePins, isSimHost, normalizeCanvasSimModules, simPlacement, usableSimPins, type SimInsertAssignment, type SimRelationship } from "@/lib/sim-modules";
 import type { LibraryComponentDto, PartMediaDto, RevisionDto } from "@/lib/api";
-import { cableExitFacesLeft, sideProfileExitPoint, sideProfilesByPart, standaloneSideProfile } from "@/lib/part-media";
-import { sideProfileScale } from "../../../../src/domain/part-side-profiles";
+import { bundledStrainReliefProfile, cableExitFacesLeft, sideProfileExitPoint, sideProfilesByPart, standaloneSideProfile } from "@/lib/part-media";
+import { containedProfileRect, housingSideHeightInches, placeStrainRelief, sideProfileScale, STRAIN_RELIEF_PROFILES } from "../../../../src/domain/part-side-profiles";
 import type { CompatibilityRule } from "../../../../src/domain/compatibility-rules";
 import {
   buildNextCanvasId,
@@ -165,14 +165,40 @@ export function CableCanvas({
     return byNumber;
   }, [connectorCatalogState]);
   const catalogPartById = useMemo(() => new Map(connectorCatalogState.map(part => [part.id, part])), [connectorCatalogState]);
+  const reliefCatalogById = useMemo(() => new Map(strainReliefCatalog.map(part => [part.id, part])), [strainReliefCatalog]);
   const connectorVisualById = useMemo(() => new Map(connectors.map(connector => {
     const partId = connector.libraryComponentId ?? catalogPartByNumber.get(connector.partNumber ?? "")?.id;
     const part = partId ? catalogPartById.get(partId) : undefined;
-    const sideProfile = standaloneSideProfile(part, sideProfileByPart, connectorCatalogState, isFrameHousingConnector(connector) || part?.category === "frame")
+    const isFrame = isFrameHousingConnector(connector) || part?.category === "frame";
+    let sideProfile = standaloneSideProfile(part, sideProfileByPart, connectorCatalogState, isFrame)
       ?? (partId ? sideProfileByPart.get(partId) : undefined);
-    const scale = sideProfileScale(part);
-    return [connector.id, { sideProfile, width: sideProfile ? nodeWidth * scale : nodeWidth, height: sideProfile ? profileNodeHeight * scale : connectorNodeHeight }];
-  })), [connectors, catalogPartById, catalogPartByNumber, connectorCatalogState, sideProfileByPart]);
+    const reliefId = connector.strainReliefLibraryComponentId;
+    const reliefMatches = connector.strainReliefPartNumber
+      ? strainReliefCatalog.filter(item => item.partNumber === connector.strainReliefPartNumber)
+      : [];
+    const reliefPart = (reliefId ? reliefCatalogById.get(reliefId) : undefined)
+      ?? (reliefMatches.length === 1 ? reliefMatches[0] : undefined);
+    const reliefProfile = reliefPart ? STRAIN_RELIEF_PROFILES[reliefPart.partNumber] : undefined;
+    const bundledRelief = reliefPart && reliefProfile ? bundledStrainReliefProfile(reliefPart) : undefined;
+    const reliefMedia = reliefPart && reliefProfile
+      ? sideProfileByPart.get(reliefPart.id) ?? (bundledRelief && !failedSideProfileUrls.has(bundledRelief.url) ? bundledRelief : undefined)
+      : undefined;
+    if (!sideProfile && reliefMedia) sideProfile = reliefMedia;
+    const scale = sideProfileScale(part ?? reliefPart, part);
+    const hasProfile = Boolean(sideProfile);
+    const envelopeWidth = hasProfile ? nodeWidth * scale : nodeWidth;
+    const envelopeHeight = hasProfile ? profileNodeHeight * scale : connectorNodeHeight;
+    let relief: { media: NonNullable<typeof reliefMedia>; left: number; top: number; width: number; height: number } | undefined;
+    if (sideProfile && reliefMedia && reliefProfile && sideProfile !== reliefMedia) {
+      const artwork = containedProfileRect(envelopeWidth, envelopeHeight, sideProfile.pixelWidth ?? envelopeWidth, sideProfile.pixelHeight ?? envelopeHeight);
+      const exitX = sideProfileExitPoint(sideProfile, envelopeWidth, envelopeHeight, false).x;
+      const placed = placeStrainRelief(reliefProfile, housingSideHeightInches(part) ?? reliefProfile.heightIn, artwork, exitX);
+      if (placed) relief = { media: reliefMedia, ...placed };
+    }
+    const width = relief ? Math.max(envelopeWidth, relief.left + relief.width) : envelopeWidth;
+    const height = relief ? Math.max(envelopeHeight, relief.top + relief.height) : envelopeHeight;
+    return [connector.id, { sideProfile, relief, envelopeWidth, envelopeHeight, width: hasProfile || relief ? width : nodeWidth, height: hasProfile || relief ? height : connectorNodeHeight }];
+  })), [connectors, catalogPartById, catalogPartByNumber, connectorCatalogState, failedSideProfileUrls, reliefCatalogById, sideProfileByPart, strainReliefCatalog]);
   const nodeCenters = useMemo(() => {
     const centers = new Map<string, NodePosition>();
     for (const connector of connectors) {
@@ -316,6 +342,14 @@ export function CableCanvas({
       const visual = connectorVisualById.get(nodeId);
       const width = visual?.width ?? nodeWidth;
       const height = visual?.height ?? connectorNodeHeight;
+      if (visual?.relief) {
+        const facingLeft = connectorFacingLeft.get(nodeId) ?? false;
+        const outer = visual.relief.left + visual.relief.width;
+        return {
+          x: position.x + (facingLeft ? width - outer : outer),
+          y: position.y + visual.relief.top + visual.relief.height / 2
+        };
+      }
       if (visual?.sideProfile) {
         const exit = sideProfileExitPoint(visual.sideProfile, width, height, connectorFacingLeft.get(nodeId) ?? false);
         return { x: position.x + exit.x, y: position.y + exit.y };
@@ -1840,8 +1874,14 @@ export function CableCanvas({
           const position = positions[connector.id] ?? { x: 0, y: 0 };
           const visual = connectorVisualById.get(connector.id);
           const sideProfile = visual?.sideProfile;
+          const relief = visual?.relief;
           const facingLeft = connectorFacingLeft.get(connector.id) ?? false;
-          const exit = sideProfile ? sideProfileExitPoint(sideProfile, visual.width, visual.height, facingLeft) : undefined;
+          const exit = relief
+            ? {
+                x: facingLeft ? visual.width - (relief.left + relief.width) : relief.left + relief.width,
+                y: relief.top + relief.height / 2
+              }
+            : sideProfile ? sideProfileExitPoint(sideProfile, visual.width, visual.height, facingLeft) : undefined;
           return (
             <button
               key={connector.id}
@@ -1879,7 +1919,16 @@ export function CableCanvas({
                   key={`${sideProfile.id}:${sideProfile.url}`}
                   unoptimized
                   className={styles.connectorProfile}
-                  style={{ transform: facingLeft ? "scaleX(-1)" : undefined }}
+                  style={relief
+                    ? {
+                        position: "absolute",
+                        left: facingLeft ? visual.width - visual.envelopeWidth : 0,
+                        top: 0,
+                        width: visual.envelopeWidth,
+                        height: visual.envelopeHeight,
+                        transform: facingLeft ? "scaleX(-1)" : undefined
+                      }
+                    : { transform: facingLeft ? "scaleX(-1)" : undefined }}
                   data-cable-exit={facingLeft ? "left" : "right"}
                   src={sideProfile.url}
                   alt={sideProfile.altText ?? `${connector.partNumber ?? connector.reference} side profile`}
@@ -1888,6 +1937,25 @@ export function CableCanvas({
                   draggable={false}
                   onError={() => setFailedSideProfileUrls(previous => new Set(previous).add(sideProfile.url))}
                 />
+                {relief ? <Image
+                  key={`${relief.media.id}:${relief.media.url}`}
+                  unoptimized
+                  className={styles.strainReliefProfile}
+                  style={{
+                    left: facingLeft ? visual.width - (relief.left + relief.width) : relief.left,
+                    top: relief.top,
+                    width: relief.width,
+                    height: relief.height,
+                    transform: facingLeft ? "scaleX(-1)" : undefined
+                  }}
+                  data-cable-exit={facingLeft ? "left" : "right"}
+                  src={relief.media.url}
+                  alt={relief.media.altText ?? `${connector.strainReliefPartNumber ?? "Strain relief"} side profile`}
+                  width={relief.media.pixelWidth ?? Math.ceil(relief.width)}
+                  height={relief.media.pixelHeight ?? Math.ceil(relief.height)}
+                  draggable={false}
+                  onError={() => setFailedSideProfileUrls(previous => new Set(previous).add(relief.media.url))}
+                /> : null}
                 <strong className={`${styles.connectorProfileReference} ${position.y < 20 ? styles.connectorProfileReferenceBelow : ""}`}>{connector.reference}</strong>
               </> : <>
                 <strong>{connector.reference}</strong>

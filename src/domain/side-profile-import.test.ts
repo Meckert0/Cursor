@@ -21,6 +21,16 @@ test("side-profile import matches exact catalog identities and is idempotent", (
   assert.throws(() => planSideProfileImport(manifest, [part], [], { baseUrl: "https://app.example.com/other/" }), /base URL/);
 });
 
+test("side-profile import accepts a receiver strain relief and keeps its drawing source", () => {
+  const asset = { partNumber: "310113531", fileName: "310113531.png", pixelWidth: 99, pixelHeight: 275, page: 1, orientation: "cable_exit_right", source: "VPC 310113531 customer drawing" };
+  const relief = makePart({ id: "plate", category: "strain-relief", family: "i1/D1", partNumber: "310113531", description: "Strain relief plate" });
+  const plan = planSideProfileImport({ source: "Book1.pdf", assetBasePath: "/part-media/vpc-side-profiles/v2", images: [asset] }, [relief], []);
+  assert.equal(plan.updates.length, 1);
+  assert.equal(plan.updates[0].partId, "plate");
+  assert.equal(plan.updates[0].source, "VPC 310113531 customer drawing");
+  assert.equal(plan.updates[0].url, "/part-media/vpc-side-profiles/v2/310113531.png");
+});
+
 test("side-profile import skips absent, ambiguous and conflicting catalog parts", () => {
   for (const parts of [[], [{ ...part, partNumber: "510161102" }], [part, { ...part, id: "duplicate" }], [{ ...part, extraAttributes: { manufacturer: "Other Supplier" } }], [makePart({ ...part, category: "contact", attributes: { acceptedFamilies: [] } })]]) {
     const plan = planSideProfileImport(manifest, parts, []);

@@ -52,6 +52,21 @@ test("a frame strain-relief plate is offered once, for any modules in the frame"
     });
     expect(review.ok(), await review.text()).toBeTruthy();
   }
+  const frameProfile = await request.put(`${API_BASE_URL}/v1/library/media`, {
+    headers: { cookie },
+    data: {
+      partId: frameId,
+      url: "/part-media/vpc-side-profiles/v2/310128101.png",
+      viewType: "side_profile",
+      orientation: "cable_exit_right",
+      mimeType: "image/png",
+      pixelWidth: 150,
+      pixelHeight: 503,
+      altText: "VPC 310128101 side profile",
+      isPrimary: true
+    }
+  });
+  expect(frameProfile.ok(), await frameProfile.text()).toBeTruthy();
   for (const row of [
     { parentPartId: frameId, compatibleParts: ["310113531"], relationshipType: "STRAIN_RELIEF_PLATE", positionType: "FRAME_ACCESSORY", parentPositions: [], status: "allowed" },
     { parentPartId: frameId, compatibleParts: ["310113582"], relationshipType: "STRAIN_RELIEF_STANDOFF", positionType: "FRAME_ACCESSORY", parentPositions: [], status: "review" }
@@ -96,6 +111,12 @@ test("a frame strain-relief plate is offered once, for any modules in the frame"
   await expect(page.getByRole("combobox", { name: "Slot A strain relief", exact: true })).toHaveCount(0);
   await expect(page.getByRole("combobox", { name: "Slot B strain relief", exact: true })).toHaveCount(0);
   await frameRelief.selectOption(plateId);
+  const plateImage = page.getByRole("img", { name: "VPC 310113531 side profile" });
+  await expect(plateImage).toBeVisible();
+  const plateBox = await plateImage.boundingBox();
+  const frameBox = await page.getByRole("img", { name: "VPC 310128101 side profile" }).boundingBox();
+  expect(plateBox && frameBox && plateBox.height < frameBox.height * 0.7).toBeTruthy();
+  expect(plateBox && frameBox && plateBox.height / frameBox.height).toBeGreaterThan(0.45);
   await expect.poll(async () => (await readRevision()).snapshot.connectors[0].strainReliefLibraryComponentId).toBe(plateId);
   expect((await readRevision()).snapshot.connectors[0].strainReliefPartNumber).toBe("310113531");
   expect((await readRevision()).snapshot.connectors[0].slots[0].strainReliefLibraryComponentId).toBeUndefined();

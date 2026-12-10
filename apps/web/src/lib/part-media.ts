@@ -1,5 +1,5 @@
 import type { LibraryComponentDto, PartMediaDto } from "@/lib/api";
-import { isISeriesModule, ISERIES_SIDE_PROFILE_PART_NUMBER, SIDE_PROFILE_EXITS } from "../../../../src/domain/part-side-profiles";
+import { isISeriesModule, ISERIES_SIDE_PROFILE_PART_NUMBER, SIDE_PROFILE_EXITS, STRAIN_RELIEF_PROFILES } from "../../../../src/domain/part-side-profiles";
 
 export { isISeriesModule };
 
@@ -12,6 +12,26 @@ export function sideProfilesByPart(media: PartMediaDto[], failedUrls: ReadonlySe
   const byPart = new Map<string, PartMediaDto>();
   for (const profile of profiles) if (!byPart.has(profile.partId)) byPart.set(profile.partId, profile);
   return byPart;
+}
+
+/** Bundled receiver side elevation used until the catalog has its own media record. */
+export function bundledStrainReliefProfile(part: { id: string; partNumber: string }): PartMediaDto | undefined {
+  const profile = STRAIN_RELIEF_PROFILES[part.partNumber.trim()];
+  if (!profile) return undefined;
+  return {
+    id: `vpc-side-profile-${part.id}`,
+    partId: part.id,
+    url: `/part-media/vpc-side-profiles/v2/${profile.fileName}`,
+    viewType: "side_profile",
+    orientation: "cable_exit_right",
+    mimeType: "image/png",
+    pixelWidth: profile.pixelWidth,
+    pixelHeight: profile.pixelHeight,
+    altText: `VPC ${part.partNumber.trim()} side profile`,
+    caption: `Receiver strain-relief side elevation for ${part.partNumber.trim()}.`,
+    sortOrder: 0,
+    isPrimary: true
+  };
 }
 
 /** Frames never inherit a slot module's image; this fallback is for top-level modules only. */

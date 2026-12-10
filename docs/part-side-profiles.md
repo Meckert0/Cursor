@@ -35,8 +35,12 @@ and standalone iSeries modules use a 78.732px envelope (four successive 10%
 reductions in both dimensions). Cable exits, node centers, selection outlines
 and drag limits use
 these displayed dimensions. The shared sizing policy applies the same factor
-to a compatible strain relief when its parent is supplied. The current hosted
-catalog does not contain strain-relief parts or images.
+to a compatible strain relief when its parent is supplied. Receiver strain
+reliefs without a previous side view have elevations under `v2/`, sized from
+their customer-drawing height and depth. On an i1 frame the plate is drawn at
+`plate height / 3.06 in` of the frame artwork and extends from the wiring face
+by its drawing depth. A module plate with no separate housing height spans the
+module artwork. The bundled image is used until a catalog media record exists.
 
 The user-approved `510161101` side view is shared by standalone iSeries modules,
 including the iCon/i1 catalog. It does not apply to SIM inserts, other module

@@ -37,6 +37,7 @@ const schema = z.object({
     caption: z.string().optional(),
     sha256: z.string().regex(/^[a-f0-9]{64}$/).optional(),
     orientation: z.literal("cable_exit_right"),
+    source: z.string().min(1).optional(),
     body: z.literal("opaque"),
     sharedWith: z.literal("standalone_iseries_modules").optional()
   }))

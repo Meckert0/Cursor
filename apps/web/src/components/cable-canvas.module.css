@@ -570,6 +570,13 @@
   pointer-events: none;
 }
 
+.strainReliefProfile {
+  position: absolute;
+  object-fit: fill;
+  user-select: none;
+  pointer-events: none;
+}
+
 .connectorProfileReference {
   position: absolute;
   bottom: calc(100% + 2px);

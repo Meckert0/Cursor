@@ -273,6 +273,7 @@ describe("buildConnectorCounts", () => {
         id: "f1",
         reference: "J4",
         partNumber: "FRAME-1",
+        strainReliefPartNumber: "310113531",
         pins: [],
         slots: [
           { slotId: "A", reference: "J4A", partNumber: "MOD-B", pins: [], backshellPartNumber: "BS-1" },
@@ -283,12 +284,14 @@ describe("buildConnectorCounts", () => {
     const counted = buildConnectorCounts(connectors);
 
     expect(items(counted)).toEqual([
+      ["310113531", 1],
       ["BS-1", 2],
       ["FRAME-1", 1],
       ["MOD-A", 2],
       ["MOD-B", 1],
       ["SR-1", 1]
     ]);
+    expect(counted.find((entry) => entry.value === "310113531")?.sources).toEqual(["J4"]);
     expect(counted.find((entry) => entry.value === "BS-1")?.sources).toEqual(["J1", "J4A"]);
   });
 });

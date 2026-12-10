@@ -220,6 +220,7 @@ export function buildConnectorCounts(connectors: SnapshotConnector[]): CountedIt
   for (const connector of connectors) {
     if (isFrameHousingConnector(connector)) {
       push(connector.partNumber, connector.reference);
+      push(connector.strainReliefPartNumber, connector.reference);
       for (const slot of connector.slots ?? []) {
         if (!isSlotPopulated(slot)) {
           continue;

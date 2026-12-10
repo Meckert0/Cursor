@@ -370,6 +370,8 @@ test("buildBom emits a frame housing plus each populated slot module", () => {
       reference: "J1",
       partNumber: "ITA-2SLOT",
       libraryComponentId: "cmp-frame-001",
+      strainReliefPartNumber: "310113531",
+      strainReliefLibraryComponentId: "prt-strain-relief-310113531",
       pins: [
         { id: "A:1", number: "1" },
         { id: "B:1", number: "1" }
@@ -442,9 +444,20 @@ test("buildBom emits a frame housing plus each populated slot module", () => {
       family: "EMI",
       partNumber: "BS-EMI-15",
       description: "backshell"
+    }),
+    makePart({
+      id: "prt-strain-relief-310113531",
+      category: "strain-relief",
+      family: "i1/D1",
+      partNumber: "310113531",
+      description: "Strain Relief Plate, Receiver/ITA, i1/D1"
     })
   ]);
   const bom = buildBom(revision, lookup);
+  const framePlate = bom.lines.find((line) => line.partNumber === "310113531");
+  assert.equal(framePlate?.category, "strain-relief");
+  assert.equal(framePlate?.quantity, 1);
+  assert.deepEqual(framePlate?.designRefs, ["J1"]);
   assert.ok(bom.lines.some((line) => line.category === "frame" && line.partNumber === "ITA-2SLOT"));
   assert.ok(bom.lines.some((line) => line.category === "module" && line.partNumber === "MOD-A" && line.designRefs.includes("J1A")));
   assert.ok(bom.lines.some((line) => line.category === "module" && line.partNumber === "MOD-B" && line.designRefs.includes("J1B")));

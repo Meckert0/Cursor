@@ -169,7 +169,8 @@
   min-width: 0;
 }
 
-.partIdentity input {
+.partIdentity input,
+.partIdentity select {
   width: 100%;
   min-width: 0;
 }

@@ -20,6 +20,7 @@ import {
 import {
   buildConnectorPinsFromComponent,
   filterAllowedAccessoryOptionsForModule,
+  filterAllowedStrainReliefOptionsForFrame,
   buildCableBraidCrosses,
   buildCableSleeveOutline,
   formatBundleDiameterLabel,
@@ -422,6 +423,11 @@ export function CableCanvas({
   const allowedStrainReliefOptions = useMemo(() => {
     return filterAllowedAccessoryOptionsForModule(strainReliefCatalog, selectedLibraryPart, accessoryRelationships);
   }, [strainReliefCatalog, selectedLibraryPart, accessoryRelationships]);
+  const frameStrainReliefOptions = useMemo(() => {
+    return selectedIsFrame
+      ? filterAllowedStrainReliefOptionsForFrame(strainReliefCatalog, selectedLibraryPart, accessoryRelationships)
+      : [];
+  }, [accessoryRelationships, selectedIsFrame, selectedLibraryPart, strainReliefCatalog]);
   const selectedJunction = useMemo(() => {
     if (!selectedEntity || selectedEntity.type !== "junction") {
       return null;
@@ -806,11 +812,14 @@ export function CableCanvas({
       const slotIds = slotIdsForFrame(frameAttributesFromComponent(component));
       const nextSlots = buildSlotsForFrame(activeConnector.reference, slotIds, activeConnector.slots);
       const nextPins = flattenFramePins(nextSlots);
+      const keptFrameStrainRelief = filterAllowedStrainReliefOptionsForFrame(strainReliefCatalog, component, accessoryRelationships)
+        .find((option) => option.component.id === activeConnector.strainReliefLibraryComponentId)?.component;
       const unchanged =
         normalizedPartNumber === (activeConnector.partNumber ?? "") &&
         component.id === (activeConnector.libraryComponentId ?? "") &&
         JSON.stringify(nextSlots) === JSON.stringify(activeConnector.slots ?? []) &&
-        JSON.stringify(nextPins) === JSON.stringify(activeConnector.pins);
+        JSON.stringify(nextPins) === JSON.stringify(activeConnector.pins) &&
+        (keptFrameStrainRelief?.id ?? undefined) === activeConnector.strainReliefLibraryComponentId;
       if (unchanged) {
         return;
       }
@@ -826,8 +835,8 @@ export function CableCanvas({
                 slots: nextSlots,
                 backshellPartNumber: undefined,
                 backshellLibraryComponentId: undefined,
-                strainReliefPartNumber: undefined,
-                strainReliefLibraryComponentId: undefined
+                strainReliefPartNumber: keptFrameStrainRelief?.partNumber.trim() || undefined,
+                strainReliefLibraryComponentId: keptFrameStrainRelief?.id
               }
             : connector
         )
@@ -1076,7 +1085,10 @@ export function CableCanvas({
       return;
     }
     const catalog = kind === "backshell" ? backshellCatalog : strainReliefCatalog;
-    const component = filterAllowedAccessoryOptionsForModule(catalog, selectedLibraryPart, accessoryRelationships)
+    const frameStrainRelief = isFrameHousingConnector(activeConnector) && kind === "strainRelief";
+    const component = (frameStrainRelief
+      ? filterAllowedStrainReliefOptionsForFrame(strainReliefCatalog, selectedLibraryPart, accessoryRelationships)
+      : filterAllowedAccessoryOptionsForModule(catalog, selectedLibraryPart, accessoryRelationships))
       .find((option) => option.component.id === componentId)?.component;
     if (componentId && !component) return;
     const nextPartNumber = component?.partNumber.trim() || undefined;
@@ -1358,6 +1370,36 @@ export function CableCanvas({
                   )}
                   {selectedLibraryPart?.description ? <span className={styles.partDescription}><span aria-hidden="true"> · </span>{selectedLibraryPart.description}</span> : null}
                 </div>
+                {selectedIsFrame && frameStrainReliefOptions.length > 0 ? (
+                  <label>
+                    Strain relief
+                    <select
+                      value={selectedConnector.strainReliefLibraryComponentId ?? ""}
+                      disabled={readOnly || !moduleDefined}
+                      aria-label="Frame strain relief"
+                      onChange={(event) => applyConnectorAccessorySelection("strainRelief", event.target.value)}
+                    >
+                      <option value="">No strain relief</option>
+                      {selectedConnector.strainReliefLibraryComponentId && !frameStrainReliefOptions.some(
+                        (option) => option.component.id === selectedConnector.strainReliefLibraryComponentId
+                      ) ? (
+                        <option value={selectedConnector.strainReliefLibraryComponentId} disabled>
+                          {selectedConnector.strainReliefPartNumber ?? selectedConnector.strainReliefLibraryComponentId} (incompatible — reselect)
+                        </option>
+                      ) : null}
+                      {frameStrainReliefOptions.map((option) => (
+                        <option key={option.component.id} value={option.component.id}>
+                          {option.label}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                ) : selectedIsFrame && selectedConnector.strainReliefLibraryComponentId ? (
+                  <div className={styles.unavailableAccessory}>
+                    <span>{selectedConnector.strainReliefPartNumber ?? selectedConnector.strainReliefLibraryComponentId} · incompatible strain relief</span>
+                    <button type="button" aria-label="Remove frame strain relief" disabled={readOnly} onClick={() => applyConnectorAccessorySelection("strainRelief", "")}>Remove strain relief</button>
+                  </div>
+                ) : null}
               </section>
               {selectedIsFrame ? (
                 <section className={styles.partModules} aria-label="Frame modules">

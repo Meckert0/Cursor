@@ -111,6 +111,41 @@ describe("CableCanvas cable sections", () => {
     expect(screen.queryByLabelText("Slot B strain relief")).not.toBeInTheDocument();
   });
 
+  it("offers a frame strain-relief plate once, for any modules installed in the frame", () => {
+    const modulePart: LibraryComponentDto = { ...wirePart("module", "510160101", 0), category: "module", family: "iSeries", attributes: { pinCount: 1, pinIds: ["1"] } };
+    const otherModule: LibraryComponentDto = { ...modulePart, id: "other-module", partNumber: "510160124", description: "Other module" };
+    const frame: LibraryComponentDto = { ...modulePart, id: "prt-frame-310128101", category: "frame", partType: "RECEIVER", partNumber: "310128101", description: "i1 receiver", attributes: { slotIds: ["A", "B"] } };
+    const otherFrame: LibraryComponentDto = { ...frame, id: "prt-frame-410123101", partNumber: "410123101", description: "iCon receiver" };
+    const plate: LibraryComponentDto = { ...modulePart, id: "prt-strain-relief-310113531", category: "strain-relief", partNumber: "310113531", description: "Strain Relief Plate, Receiver/ITA, i1/D1", attributes: {} };
+    const standoff: LibraryComponentDto = { ...plate, id: "prt-strain-relief-310113582", partNumber: "310113582", description: "Stand-off kit" };
+    const relationships = [
+      { parentPartId: frame.id, relationshipType: "STRAIN_RELIEF_PLATE", compatibleParts: [plate.partNumber], targetPartIds: [plate.id], parentPositions: [], status: "allowed" },
+      { parentPartId: frame.id, relationshipType: "STRAIN_RELIEF_STANDOFF", compatibleParts: [standoff.partNumber], targetPartIds: [standoff.id], parentPositions: [], status: "review" }
+    ];
+    const canvasSnapshot = { ...snapshot(), paths: [], connectors: [
+      { id: "frame", reference: "J1", partNumber: frame.partNumber, libraryComponentId: frame.id, pins: [], slots: [
+        { slotId: "A", reference: "J1A", partNumber: modulePart.partNumber, libraryComponentId: modulePart.id, pins: [] },
+        { slotId: "B", reference: "J1B", partNumber: otherModule.partNumber, libraryComponentId: otherModule.id, pins: [] }
+      ] },
+      { id: "other", reference: "J2", partNumber: otherFrame.partNumber, libraryComponentId: otherFrame.id, pins: [], slots: [
+        { slotId: "A", reference: "J2A", partNumber: modulePart.partNumber, libraryComponentId: modulePart.id, pins: [] }
+      ] }
+    ] };
+    render(<CableCanvas revisionId="frame-plate" snapshot={canvasSnapshot} snapshotHash="hash" connectorCatalog={[frame, otherFrame, modulePart, otherModule]} strainReliefCatalog={[plate, standoff]} accessoryRelationships={relationships} quickAddConnectorAction={async () => ({ ok: true, connectorCatalog: [frame, otherFrame, modulePart, otherModule] })} />);
+    fireEvent.pointerDown(screen.getByRole("button", { name: "Frame J1" }));
+    const frameRelief = screen.getByLabelText("Frame strain relief");
+    expect(within(frameRelief).getByRole("option", { name: /^310113531/ })).toBeEnabled();
+    expect(within(frameRelief).queryByRole("option", { name: /^310113582/ })).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Slot A strain relief")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Slot B strain relief")).not.toBeInTheDocument();
+    fireEvent.change(frameRelief, { target: { value: plate.id } });
+    expect(frameRelief).toHaveValue(plate.id);
+    fireEvent.pointerDown(screen.getByRole("button", { name: "Frame J2" }));
+    expect(screen.queryByLabelText("Frame strain relief")).not.toBeInTheDocument();
+    fireEvent.pointerDown(screen.getByRole("button", { name: "Frame J1" }));
+    expect(screen.getByLabelText("Frame strain relief")).toHaveValue(plate.id);
+  });
+
   it("opens each frame module's SIM layout in a dialog while keeping previews in the module area", () => {
     const host: LibraryComponentDto = { id: "sim-host", category: "module", partType: "MODULE", electricalMode: "INSERT_HOST", partNumber: "SIM-HOST", family: "SIM", description: "SIM host", attributes: { simSlotCount: 2 }, isActive: true, isReviewed: true, stockStatus: "in_stock", createdByUserId: "u", createdAt: "2026-01-01", lastEditedByUserId: "u", lastEditedAt: "2026-01-01", updatedAt: "2026-01-01" };
     render(<CableCanvas revisionId="sim-disclosure" snapshot={{ ...snapshot(), paths: [], connectors: [{ id: "f", reference: "J1", partNumber: "FRAME", pins: [], slots: [

@@ -359,6 +359,14 @@ export function buildBom(revision: Revision, lookup: LibraryLookup): BomResult {
         missingLabel: "Frame",
         lookup
       });
+      emitAccessoryLine(aggregates, {
+        connectorReference: connector.reference,
+        category: "strain-relief",
+        partNumber: connector.strainReliefPartNumber,
+        libraryComponentId: connector.strainReliefLibraryComponentId,
+        lookup,
+        missingLabel: "Strain relief"
+      });
       for (const slot of connector.slots ?? []) {
         if (!isSlotPopulated(slot)) {
           continue;

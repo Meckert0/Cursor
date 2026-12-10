@@ -21,6 +21,7 @@ import {
   parsePinCount,
   readPinCountFromComponent,
   filterAllowedAccessoryOptionsForModule,
+  filterAllowedStrainReliefOptionsForFrame,
   rankAccessoryOptionsForModule,
   removeConnectorAndRelatedPaths
 } from "./cable-canvas-utils";
@@ -874,5 +875,21 @@ describe("cable-canvas-utils", () => {
     const rules = accessories.map(part => ({ parentPartId: part.id, relationshipType: "MATES_WITH", targetPartIds: [part.id === "other" ? "different-module" : modulePart.id], compatibleParts: [modulePart.partNumber], parentPositions: [], status: part.id === "review" || part.id === "forbidden" ? part.id : "allowed" }));
     expect(filterAllowedAccessoryOptionsForModule(accessories, modulePart, rules).map(row => row.component.partNumber)).toEqual(["310123102"]);
     expect(filterAllowedAccessoryOptionsForModule(accessories, { ...modulePart, family: "Blank insert", description: "Blank module", attributes: {} }, rules)).toEqual([]);
+  });
+
+  it("offers a frame strain-relief plate for the housing regardless of installed modules", () => {
+    const frame = { id: "prt-frame-310128101", category: "frame", partNumber: "310128101", description: "i1 receiver", isActive: true, attributes: {} } as LibraryComponentDto;
+    const otherFrame = { ...frame, id: "prt-frame-410123101", partNumber: "410123101" };
+    const plate = { id: "prt-strain-relief-310113531", category: "strain-relief", partNumber: "310113531", description: "Strain Relief Plate, Receiver/ITA, i1/D1", isActive: true, attributes: {} } as LibraryComponentDto;
+    const standoff = { ...plate, id: "prt-strain-relief-310113582", partNumber: "310113582", description: "Stand-off kit" };
+    const inactive = { ...plate, id: "inactive", partNumber: "310113999", isActive: false };
+    const rules = [
+      { parentPartId: frame.id, relationshipType: "STRAIN_RELIEF_PLATE", compatibleParts: [plate.partNumber], targetPartIds: [plate.id], parentPositions: [], status: "allowed" },
+      { parentPartId: frame.id, relationshipType: "STRAIN_RELIEF_STANDOFF", compatibleParts: [standoff.partNumber], targetPartIds: [standoff.id], parentPositions: [], status: "review" },
+      { parentPartId: frame.id, relationshipType: "STRAIN_RELIEF_PLATE", compatibleParts: [inactive.partNumber], targetPartIds: [inactive.id], parentPositions: [], status: "allowed" }
+    ];
+    expect(filterAllowedStrainReliefOptionsForFrame([plate, standoff, inactive], frame, rules).map(row => row.component.partNumber)).toEqual(["310113531"]);
+    expect(filterAllowedStrainReliefOptionsForFrame([plate], otherFrame, rules)).toEqual([]);
+    expect(filterAllowedStrainReliefOptionsForFrame([plate], undefined, rules)).toEqual([]);
   });
 });

@@ -14,6 +14,9 @@ type AccessoryModule = {
 /** Explicit module/strain-relief fit records may be owned by either part. */
 export const STRAIN_RELIEF_RELATIONSHIP_TYPES = ["STRAIN_RELIEF_ALLOWED", "MODULE_ALLOWED", "MATES_WITH"] as const;
 
+/** Frame plates and stand-offs. Allowed rows apply to the housing, not to the modules in it. */
+export const FRAME_STRAIN_RELIEF_RELATIONSHIP_TYPES = ["STRAIN_RELIEF_PLATE", "STRAIN_RELIEF_STANDOFF"] as const;
+
 function strongestStatus(statuses: Array<CompatStatus | undefined>): CompatStatus | undefined {
   return (["forbidden", "review", "allowed"] as const).find(status => statuses.includes(status));
 }
@@ -50,4 +53,23 @@ export function moduleAccessoryStatus(
     compatibilityStatus({ rules: mating, parentPartId: module.id, relationshipType: "MATES_WITH", targetPartId: accessory.id, targetPartNumber: accessory.partNumber }),
     compatibilityStatus({ rules: mating, parentPartId: accessory.id, relationshipType: "MATES_WITH", targetPartId: module.id, targetPartNumber: module.partNumber })
   ]);
+}
+
+/** A frame plate or stand-off fits the housing even when no module is installed. */
+export function frameStrainReliefStatus(
+  frame: { id: string; category: string; partNumber?: string },
+  accessory: { id: string; category: string; partNumber: string },
+  rules: readonly CompatibilityRule[]
+): CompatStatus | undefined {
+  if (frame.category !== "frame" || accessory.category !== "strain-relief") return undefined;
+  const direct = FRAME_STRAIN_RELIEF_RELATIONSHIP_TYPES.map(relationshipType => compatibilityStatus({
+    rules, parentPartId: frame.id, relationshipType, targetPartId: accessory.id, targetPartNumber: accessory.partNumber
+  }));
+  const reverse = FRAME_STRAIN_RELIEF_RELATIONSHIP_TYPES.map(relationshipType => compatibilityStatus({
+    rules, parentPartId: accessory.id, relationshipType, targetPartId: frame.id, targetPartNumber: frame.partNumber
+  }));
+  const frameOwnedAllowance = compatibilityStatus({
+    rules, parentPartId: frame.id, relationshipType: "STRAIN_RELIEF_ALLOWED", targetPartId: accessory.id, targetPartNumber: accessory.partNumber
+  });
+  return strongestStatus([...direct, ...reverse, frameOwnedAllowance]);
 }

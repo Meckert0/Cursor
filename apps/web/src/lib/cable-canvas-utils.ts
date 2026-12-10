@@ -1,6 +1,6 @@
 import { isSimHost } from "./sim-modules";
 import type { CompatibilityRule } from "../../../../src/domain/compatibility-rules";
-import { moduleAccessoryStatus } from "../../../../src/domain/module-accessory-compatibility";
+import { frameStrainReliefStatus, moduleAccessoryStatus } from "../../../../src/domain/module-accessory-compatibility";
 import type { LibraryComponentDto, RevisionDto } from "./api";
 import {
   isCableSectionPath,
@@ -335,6 +335,27 @@ export function filterAllowedAccessoryOptionsForModule(
   const moduleRelationships = byParent.get(module.id) ?? [];
   return accessories
     .filter((component) => component.isActive && !component.isArchived && moduleAccessoryStatus(module, component, [...moduleRelationships, ...(byParent.get(component.id) ?? [])]) === "allowed")
+    .map((component) => ({
+      component,
+      label: `${component.partNumber}${component.description ? ` — ${component.description}` : ""}`
+    }))
+    .sort((left, right) => left.component.partNumber.localeCompare(right.component.partNumber));
+}
+
+/**
+ * Strain-relief plates and stand-offs allowed for a frame housing.
+ * The installed modules do not change this list.
+ */
+export function filterAllowedStrainReliefOptionsForFrame(
+  accessories: LibraryComponentDto[],
+  frame: LibraryComponentDto | undefined,
+  relationships: readonly CompatibilityRule[]
+): AllowedAccessoryOption[] {
+  if (!frame || frame.category !== "frame") {
+    return [];
+  }
+  return accessories
+    .filter((component) => component.isActive && !component.isArchived && frameStrainReliefStatus(frame, component, relationships) === "allowed")
     .map((component) => ({
       component,
       label: `${component.partNumber}${component.description ? ` — ${component.description}` : ""}`

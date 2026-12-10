@@ -16,13 +16,15 @@ export function sideProfileScale(part: ProfilePart | undefined, compatibleParent
   return 1;
 }
 
-/** i1 receiver and ITA housings share the 3.06 in side-view height of 310128101. */
+/** Receiver housing side-view heights, in inches, used to scale attached strain-relief plates. */
 export const I1_FRAME_SIDE_HEIGHT_IN = 3.06;
+export const I2_FRAME_SIDE_HEIGHT_IN = 4.24;
+export const ICON_FRAME_SIDE_HEIGHT_IN = 5.63;
 
 export interface StrainReliefProfile {
-  /** Side-elevation height, in inches, from the customer drawing. */
+  /** Broad-side height along the host wiring face, in inches, from the customer drawing. */
   heightIn: number;
-  /** Side-elevation depth, in inches. This is how far the plate stands off the wiring face. */
+  /** Broad-side depth extending outward from the wiring face, in inches. */
   depthIn: number;
   /** Where the plate sits on the host artwork. 0.5 centers it. */
   align: number;
@@ -32,25 +34,32 @@ export interface StrainReliefProfile {
 }
 
 /**
- * Receiver strain reliefs that had no side profile. Depth and height follow the
- * VPC customer-drawing side elevation, so a plate stays smaller than its housing.
+ * Receiver strain reliefs that had no side profile. Height and depth follow the
+ * broad side view (the tie-wrap plate face extending out the wiring side),
+ * matching the VPC customer drawings and assembly side views.
  * ITA-only plates are not included.
  */
 export const STRAIN_RELIEF_PROFILES: Readonly<Record<string, StrainReliefProfile>> = {
-  "310113531": { heightIn: 1.62, depthIn: 0.52, align: 0.5, pixelWidth: 99, pixelHeight: 275, fileName: "310113531.png" },
-  "310113681": { heightIn: 3.88, depthIn: 0.16, align: 0.5, pixelWidth: 42, pixelHeight: 637, fileName: "310113681.png" },
-  "510109116": { heightIn: 4.8, depthIn: 0.18, align: 0.5, pixelWidth: 45, pixelHeight: 784, fileName: "510109116.png" },
-  "510109282": { heightIn: 2.75, depthIn: 0.62, align: 0.5, pixelWidth: 115, pixelHeight: 456, fileName: "510109282.png" },
-  "510109348": { heightIn: 3.39, depthIn: 1.2, align: 0.5, pixelWidth: 208, pixelHeight: 558, fileName: "510109348.png" },
-  "510109349": { heightIn: 3.39, depthIn: 0.53, align: 0.5, pixelWidth: 101, pixelHeight: 558, fileName: "510109349.png" },
-  "510109475": { heightIn: 4.84, depthIn: 0.4, align: 0.5, pixelWidth: 80, pixelHeight: 790, fileName: "510109475.png" },
-  "510109568": { heightIn: 4.84, depthIn: 0.1, align: 0.5, pixelWidth: 32, pixelHeight: 790, fileName: "510109568.png" },
-  "510109598": { heightIn: 4.84, depthIn: 0.42, align: 0.5, pixelWidth: 83, pixelHeight: 790, fileName: "510109598.png" }
+  "310113456": { heightIn: 4.95, depthIn: 2.19, align: 0.5, pixelWidth: 212, pixelHeight: 480, fileName: "310113456.png" },
+  "310113531": { heightIn: 2.44, depthIn: 1.62, align: 0.5, pixelWidth: 292, pixelHeight: 440, fileName: "310113531.png" },
+  "310113681": { heightIn: 3.88, depthIn: 2.6, align: 0.5, pixelWidth: 322, pixelHeight: 480, fileName: "310113681.png" },
+  "510109116": { heightIn: 5.5, depthIn: 3.1, align: 0.5, pixelWidth: 293, pixelHeight: 520, fileName: "510109116.png" },
+  "510109282": { heightIn: 4.96, depthIn: 2.75, align: 0.5, pixelWidth: 277, pixelHeight: 500, fileName: "510109282.png" },
+  "510109298": { heightIn: 5.55, depthIn: 2.57, align: 0.5, pixelWidth: 241, pixelHeight: 520, fileName: "510109298.png" },
+  "510109348": { heightIn: 4.77, depthIn: 3.39, align: 0.5, pixelWidth: 355, pixelHeight: 500, fileName: "510109348.png" },
+  "510109349": { heightIn: 4.77, depthIn: 3.39, align: 0.5, pixelWidth: 355, pixelHeight: 500, fileName: "510109349.png" },
+  "510109475": { heightIn: 4.84, depthIn: 3.46, align: 0.5, pixelWidth: 357, pixelHeight: 500, fileName: "510109475.png" },
+  "510109568": { heightIn: 4.84, depthIn: 2.56, align: 0.5, pixelWidth: 264, pixelHeight: 500, fileName: "510109568.png" },
+  "510109598": { heightIn: 4.84, depthIn: 3.01, align: 0.5, pixelWidth: 311, pixelHeight: 500, fileName: "510109598.png" }
 };
 
 export function housingSideHeightInches(part: { category: string; family: string } | undefined): number | undefined {
   if (!part || part.category !== "frame") return undefined;
-  return /^i1(?:\b|XL\b)/i.test(part.family.trim()) ? I1_FRAME_SIDE_HEIGHT_IN : undefined;
+  const family = part.family.trim();
+  if (/^i1(?:\b|XL\b)/i.test(family)) return I1_FRAME_SIDE_HEIGHT_IN;
+  if (/^i2\b/i.test(family)) return I2_FRAME_SIDE_HEIGHT_IN;
+  if (/^icon\b/i.test(family)) return ICON_FRAME_SIDE_HEIGHT_IN;
+  return undefined;
 }
 
 export interface DrawnRect { x: number; y: number; width: number; height: number }

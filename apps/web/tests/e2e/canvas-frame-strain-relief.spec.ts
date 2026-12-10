@@ -115,8 +115,10 @@ test("a frame strain-relief plate is offered once, for any modules in the frame"
   await expect(plateImage).toBeVisible();
   const plateBox = await plateImage.boundingBox();
   const frameBox = await page.getByRole("img", { name: "VPC 310128101 side profile" }).boundingBox();
-  expect(plateBox && frameBox && plateBox.height < frameBox.height * 0.7).toBeTruthy();
-  expect(plateBox && frameBox && plateBox.height / frameBox.height).toBeGreaterThan(0.45);
+  expect(plateBox && frameBox && plateBox.height / frameBox.height).toBeGreaterThan(0.75);
+  expect(plateBox && frameBox && plateBox.height / frameBox.height).toBeLessThan(0.85);
+  expect(plateBox && frameBox && plateBox.width / frameBox.height).toBeGreaterThan(0.48);
+  expect(plateBox && frameBox && plateBox.width / frameBox.height).toBeLessThan(0.58);
   await expect.poll(async () => (await readRevision()).snapshot.connectors[0].strainReliefLibraryComponentId).toBe(plateId);
   expect((await readRevision()).snapshot.connectors[0].strainReliefPartNumber).toBe("310113531");
   expect((await readRevision()).snapshot.connectors[0].slots[0].strainReliefLibraryComponentId).toBeUndefined();

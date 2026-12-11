@@ -891,5 +891,9 @@ describe("cable-canvas-utils", () => {
     expect(filterAllowedStrainReliefOptionsForFrame([plate, standoff, inactive], frame, rules).map(row => row.component.partNumber)).toEqual(["310113531"]);
     expect(filterAllowedStrainReliefOptionsForFrame([plate], otherFrame, rules)).toEqual([]);
     expect(filterAllowedStrainReliefOptionsForFrame([plate], undefined, rules)).toEqual([]);
+    const ita = { ...frame, id: "prt-frame-410128101", partType: "ITA", side: "ITA", partNumber: "410128101", description: "ITA, i1, w/ Protective Cover" };
+    expect(filterAllowedStrainReliefOptionsForFrame([plate], ita, [
+      { parentPartId: ita.id, relationshipType: "STRAIN_RELIEF_PLATE", compatibleParts: [plate.partNumber], targetPartIds: [plate.id], parentPositions: [], status: "allowed" }
+    ])).toEqual([]);
   });
 });

@@ -42,7 +42,8 @@ customer-drawing height and depth. On an i1 frame (`3.06 in`), i2 frame
 (`4.24 in`), or iCon frame (`5.63 in`), the plate attaches to the wiring face
 at `plate height / frame height` and extends outward by `plate depth / frame
 height`. A module plate with no separate housing height spans the module
-artwork. The bundled image is used until a catalog media record exists.
+artwork. ITA frames that already include a backshell, such as `410128101`,
+do not take a separate plate. The bundled image is used until a catalog media record exists.
 
 The user-approved `510161101` side view is shared by standalone iSeries modules,
 including the iCon/i1 catalog. It does not apply to SIM inserts, other module

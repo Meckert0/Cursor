@@ -10,6 +10,7 @@ import { SimInsertControls } from "@/components/sim-insert-controls";
 import { availableSimInserts, catalogModulePins, isSimHost, normalizeCanvasSimModules, simPlacement, usableSimPins, type SimInsertAssignment, type SimRelationship } from "@/lib/sim-modules";
 import type { LibraryComponentDto, PartMediaDto, RevisionDto } from "@/lib/api";
 import { bundledStrainReliefProfile, cableExitFacesLeft, sideProfileExitPoint, sideProfilesByPart, standaloneSideProfile } from "@/lib/part-media";
+import { itaFrameIncludesBackshell } from "../../../../src/domain/module-accessory-compatibility";
 import { containedProfileRect, housingSideHeightInches, placeStrainRelief, sideProfileScale, STRAIN_RELIEF_PROFILES } from "../../../../src/domain/part-side-profiles";
 import type { CompatibilityRule } from "../../../../src/domain/compatibility-rules";
 import {
@@ -172,10 +173,11 @@ export function CableCanvas({
     const isFrame = isFrameHousingConnector(connector) || part?.category === "frame";
     let sideProfile = standaloneSideProfile(part, sideProfileByPart, connectorCatalogState, isFrame)
       ?? (partId ? sideProfileByPart.get(partId) : undefined);
-    const reliefId = connector.strainReliefLibraryComponentId;
-    const reliefMatches = connector.strainReliefPartNumber
-      ? strainReliefCatalog.filter(item => item.partNumber === connector.strainReliefPartNumber)
-      : [];
+    const suppressFrameRelief = Boolean(part && isFrame && itaFrameIncludesBackshell(part));
+    const reliefId = suppressFrameRelief ? undefined : connector.strainReliefLibraryComponentId;
+    const reliefMatches = suppressFrameRelief || !connector.strainReliefPartNumber
+      ? []
+      : strainReliefCatalog.filter(item => item.partNumber === connector.strainReliefPartNumber);
     const reliefPart = (reliefId ? reliefCatalogById.get(reliefId) : undefined)
       ?? (reliefMatches.length === 1 ? reliefMatches[0] : undefined);
     const reliefProfile = reliefPart ? STRAIN_RELIEF_PROFILES[reliefPart.partNumber] : undefined;

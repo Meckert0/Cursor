@@ -125,3 +125,86 @@ test("a frame strain-relief plate is offered once, for any modules in the frame"
   expect((await readRevision()).snapshot.connectors[0].slots[1].strainReliefLibraryComponentId).toBeUndefined();
   await page.screenshot({ path: "/opt/cursor/artifacts/frame-strain-relief.png" });
 });
+
+test("an ITA frame that already includes a backshell does not offer a strain relief", async ({ page, request }) => {
+  test.setTimeout(180_000);
+  const prefix = `ITA${uniqueToken()}`;
+  const frameId = `${prefix}-frame`;
+  const plateId = `${prefix}-plate`;
+  const moduleId = `${prefix}-module`;
+  const framePartNumber = `${prefix}`;
+  const platePartNumber = `${prefix}-SR`;
+  const common = { family: "i1", isActive: true, isReviewed: false, stockStatus: "in_stock" };
+  const cookie = await adminCookie(request);
+  const items = [
+    { ...common, id: frameId, category: "frame", partType: "ITA", side: "ITA", partNumber: framePartNumber, description: "ITA, i1, w/ Protective Cover", attributes: { slotIds: ["A"], moduleCapacity: 1 } },
+    { ...common, id: moduleId, category: "module", partType: "MODULE", partNumber: moduleId, description: "Signal module", attributes: { pinCount: 1, pinIds: ["1"] } },
+    { ...common, id: plateId, category: "strain-relief", partNumber: platePartNumber, description: "Strain Relief Plate, Receiver/ITA, i1/D1", attributes: {} }
+  ];
+  const ingest = await request.post(`${API_BASE_URL}/v1/library/components/ingest`, {
+    headers: { cookie },
+    data: { items }
+  });
+  const ingested = await ingest.json() as { results?: Array<{ status: string; message?: string }> };
+  expect(ingest.ok(), JSON.stringify(ingested)).toBeTruthy();
+  expect(ingested.results?.every((row) => row.status === "committed"), JSON.stringify(ingested.results)).toBeTruthy();
+  for (const item of items) {
+    const review = await request.post(`${API_BASE_URL}/v1/library/components/${item.id}/review`, {
+      headers: { cookie },
+      data: {}
+    });
+    expect(review.ok(), await review.text()).toBeTruthy();
+  }
+  const frameProfile = await request.put(`${API_BASE_URL}/v1/library/media`, {
+    headers: { cookie },
+    data: {
+      partId: frameId,
+      url: "/part-media/vpc-side-profiles/v2/410128101.png",
+      viewType: "side_profile",
+      orientation: "cable_exit_right",
+      mimeType: "image/png",
+      pixelWidth: 565,
+      pixelHeight: 585,
+      altText: "VPC 410128101 side profile",
+      isPrimary: true
+    }
+  });
+  expect(frameProfile.ok(), await frameProfile.text()).toBeTruthy();
+  const relationship = await request.put(`${API_BASE_URL}/v1/library/relationships`, {
+    headers: { cookie },
+    data: { parentPartId: frameId, compatibleParts: [platePartNumber], relationshipType: "STRAIN_RELIEF_PLATE", positionType: "FRAME_ACCESSORY", parentPositions: [], status: "allowed" }
+  });
+  expect(relationship.ok(), await relationship.text()).toBeTruthy();
+
+  await registerAndSignIn(page, { username: prefix, email: `${prefix}@example.com` });
+  await createProjectAndOpenProjectPage(page, prefix);
+  const projectId = /\/projects\/([^/]+)/.exec(page.url())![1];
+  const created = await apiAsPageUser(page, `/v1/projects/${projectId}/harnesses`, { method: "POST", data: { name: prefix, createdBy: "ita-backshell-test" } });
+  expect(created.ok()).toBeTruthy();
+  const harness = await created.json();
+  const revisionId = harness.currentRevisionId as string;
+  const readRevision = async () => {
+    const response = await apiAsPageUser(page, `/v1/revisions/${revisionId}`);
+    expect(response.ok()).toBeTruthy();
+    return response.json();
+  };
+  const initial = await readRevision();
+  const patched = await apiAsPageUser(page, `/v1/revisions/${revisionId}/snapshot`, { method: "PATCH", data: {
+    expectedSnapshotHash: initial.snapshotHash,
+    snapshot: { ...initial.snapshot, paths: [], connectors: [
+      { id: "frame", reference: "J1", partNumber: framePartNumber, libraryComponentId: frameId, strainReliefLibraryComponentId: plateId, strainReliefPartNumber: platePartNumber, location: { x: 80, y: 80 }, pins: [{ id: "A:1", number: "1" }], slots: [
+        { slotId: "A", reference: "J1A", partNumber: moduleId, libraryComponentId: moduleId, pins: [{ id: "1", number: "1" }] }
+      ] }
+    ] }
+  } });
+  expect(patched.ok()).toBeTruthy();
+
+  await page.goto(`/harnesses/${harness.id}/canvas`);
+  await expectHeadingWithRetry(page, "Harness Canvas");
+  await page.getByRole("button", { name: "Frame J1", exact: true }).click();
+  await expect(page.getByRole("img", { name: "VPC 410128101 side profile" })).toBeVisible();
+  await expect(page.getByRole("img", { name: `VPC ${platePartNumber} side profile` })).toHaveCount(0);
+  await expect(page.getByRole("combobox", { name: "Frame strain relief", exact: true })).toHaveCount(0);
+  await expect(page.getByText(`${platePartNumber} · incompatible strain relief`)).toBeVisible();
+  await page.screenshot({ path: "/opt/cursor/artifacts/ita-frame-no-strain-relief.png" });
+});

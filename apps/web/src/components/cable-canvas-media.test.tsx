@@ -265,4 +265,18 @@ describe("CableCanvas part side profiles", () => {
     expect(moduleImage).toHaveAttribute("height", "500");
     expect(within(moduleNode).getAllByRole("img")).toHaveLength(1);
   });
+
+  it("does not draw a strain-relief plate on an ITA frame that already includes a backshell", () => {
+    const frame = { ...part("frame"), category: "frame" as const, partType: "ITA" as const, side: "ITA", partNumber: "410128101", family: "i1", description: "ITA, i1, w/ Protective Cover" };
+    const plate = { ...part("plate"), category: "strain-relief" as const, partType: "STRAIN_RELIEF_PLATE", partNumber: "310113531", family: "i1/D1", attributes: {} };
+    const connected = snapshot([
+      { id: "f", reference: "J1", libraryComponentId: frame.id, partNumber: frame.partNumber, strainReliefLibraryComponentId: plate.id, strainReliefPartNumber: plate.partNumber, pins: [], slots: [], location: { x: 20, y: 40 } }
+    ]);
+    render(<CableCanvas revisionId="ita-no-plate" snapshot={connected} snapshotHash="hash" connectorCatalog={[frame]} strainReliefCatalog={[plate]}
+      sideProfileMedia={[media(frame.id, { url: "/part-media/vpc-side-profiles/v2/410128101.png", orientation: "cable_exit_right", pixelWidth: 565, pixelHeight: 585, altText: "VPC 410128101 side profile" })]}
+      quickAddConnectorAction={async () => ({ ok: true, connectorCatalog: [] })} />);
+    const frameNode = screen.getByRole("button", { name: "Frame J1" });
+    expect(within(frameNode).queryByRole("img", { name: "VPC 310113531 side profile" })).not.toBeInTheDocument();
+    expect(within(frameNode).getByRole("img", { name: "VPC 410128101 side profile" })).toBeInTheDocument();
+  });
 });

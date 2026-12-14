@@ -60,6 +60,7 @@ export default async function HarnessCanvasPage({
     strainReliefCatalog,
     wireCatalog,
     sleeveCatalog,
+    labelCatalog,
     relationships,
     contactCatalog,
     moduleContactCompat,
@@ -80,6 +81,10 @@ export default async function HarnessCanvasPage({
     }),
     listLibraryComponents({
       category: "sleeve-tube-braid",
+      isActive: true
+    }),
+    listLibraryComponents({
+      category: "label",
       isActive: true
     }),
     listPartRelationships(),
@@ -290,6 +295,7 @@ export default async function HarnessCanvasPage({
             insertAllowedRelationships={insertAllowedRelationships}
             wireCatalog={wireCatalog}
             sleeveCatalog={sleeveCatalog}
+            labelCatalog={labelCatalog}
             contactCatalog={contactCatalog}
             moduleContactCompat={moduleContactCompat}
             contactRelationships={contactRelationships}

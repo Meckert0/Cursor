@@ -11,12 +11,14 @@ export type CanvasNodePosition = {
 export type CanvasSelection =
   | { type: "connector"; id: string }
   | { type: "junction"; id: string }
-  | { type: "path"; id: string };
+  | { type: "path"; id: string }
+  | { type: "cableLabel"; id: string };
 
 export type CanvasUndoSnapshot = {
   connectors: RevisionDto["snapshot"]["connectors"];
   junctions: NonNullable<RevisionDto["snapshot"]["junctions"]>;
   paths: RevisionDto["snapshot"]["paths"];
+  cableLabels: NonNullable<RevisionDto["snapshot"]["cableLabels"]>;
   positions: Record<string, CanvasNodePosition>;
   selectedEntity: CanvasSelection | null;
   selectedPathId: string;

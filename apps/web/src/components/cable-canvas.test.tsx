@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
-import { afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import type { LibraryComponentDto, RevisionDto } from "@/lib/api";
 import { bundleDiameterInches, formatBundleDiameterLabel, formatCableSectionCanvasLabel } from "@/lib/cable-canvas-utils";
 import { CableCanvas } from "./cable-canvas";
@@ -392,5 +392,131 @@ describe("CableCanvas cable sections", () => {
     fireEvent.pointerDown(screen.getByRole("button", { name: /J2/ }));
     expect(screen.getByLabelText("Slot A module name")).toHaveValue("J2A");
     expect(screen.getByLabelText("Slot B module name")).toHaveValue("J2B");
+  });
+
+  it("adds a cable label, snaps and slides along a cable leg, auto-upgrades P/N on text growth, and caps at max capacity", () => {
+    const labelCatalog: LibraryComponentDto[] = [
+      {
+        id: "prt-label-424120",
+        category: "label",
+        family: "Wraptor",
+        partNumber: "424120",
+        description: "Wraptor 0.75\"",
+        isActive: true,
+        isReviewed: true,
+        stockStatus: "unknown",
+        attributes: { labelStyle: "Wraptor", fitDiameterMinIn: 0, fitDiameterMaxIn: 0.125, maxLines: 1, maxCharactersPerLine: 6 }
+      },
+      {
+        id: "prt-label-424122",
+        category: "label",
+        family: "Wraptor",
+        partNumber: "424122",
+        description: "Wraptor 1.25\"",
+        isActive: true,
+        isReviewed: true,
+        stockStatus: "unknown",
+        attributes: { labelStyle: "Wraptor", fitDiameterMinIn: 0, fitDiameterMaxIn: 0.2, maxLines: 3, maxCharactersPerLine: 9 }
+      },
+      {
+        id: "prt-label-271904",
+        category: "label",
+        family: "Shrink",
+        partNumber: "271904",
+        description: "Shrink 0.069-0.187\"",
+        isActive: true,
+        isReviewed: true,
+        stockStatus: "unknown",
+        attributes: { labelStyle: "Shrink", fitDiameterMinIn: 0.069, fitDiameterMaxIn: 0.187, maxLines: 2, maxCharactersPerLine: 14 }
+      },
+      {
+        id: "prt-label-269016",
+        category: "label",
+        family: "Zip tie",
+        partNumber: "269016",
+        description: "Zip tie 1-3.5\"",
+        isActive: true,
+        isReviewed: true,
+        stockStatus: "unknown",
+        attributes: { labelStyle: "Zip tie", fitDiameterMinIn: 1, fitDiameterMaxIn: 3.5, maxLines: 3, maxCharactersPerLine: 27 }
+      }
+    ];
+    const wireCatalog: LibraryComponentDto[] = [wirePart("w-22", "W-086", 0.086)];
+    const base = snapshot();
+    // snapshot() already routes run-1 (w-22, 0.086 in OD) between c1 and c2 => bundle dia = 1.155 * 0.086 = 0.09933 in
+
+    render(
+      <CableCanvas
+        revisionId="rev-cable-labels"
+        snapshot={base}
+        snapshotHash="hash"
+        connectorCatalog={[]}
+        wireCatalog={wireCatalog}
+        labelCatalog={labelCatalog}
+        quickAddConnectorAction={async () => ({ ok: true, connectorCatalog: [] })}
+      />
+    );
+
+    const canvas = screen.getByTestId("cable-canvas");
+    vi.spyOn(canvas, "getBoundingClientRect").mockReturnValue({
+      x: 0,
+      y: 0,
+      left: 0,
+      top: 0,
+      width: 900,
+      height: 450,
+      right: 900,
+      bottom: 450,
+      toJSON: () => ({})
+    });
+
+    // Add label
+    fireEvent.click(screen.getByRole("button", { name: "Add label" }));
+    const marker = screen.getByTestId("cable-marker-lbl_canvas_1");
+    expect(marker).toHaveAttribute("data-snapped-path", "");
+    expect(screen.getByTestId("cable-label-editor")).toBeInTheDocument();
+
+    // Drag onto p1 (segment runs horizontally at y = 68 from x = 80 to x = 280)
+    fireEvent.pointerDown(marker, { clientX: 110, clientY: 52 });
+    fireEvent.pointerMove(window, { clientX: 150, clientY: 72 });
+    fireEvent.pointerUp(window);
+
+    expect(marker).toHaveAttribute("data-snapped-path", "p1");
+    expect(marker).toHaveAttribute("data-part-number", "424120");
+    expect(screen.getByTestId("cable-label-part-number")).toHaveTextContent("Auto P/N: 424120 (Wraptor)");
+
+    // Slide along p1 to x = 230
+    const leftBeforeSlide = marker.style.left;
+    fireEvent.pointerDown(marker, { clientX: 150, clientY: 68 });
+    fireEvent.pointerMove(window, { clientX: 230, clientY: 68 });
+    fireEvent.pointerUp(window);
+    expect(marker).toHaveAttribute("data-snapped-path", "p1");
+    expect(marker.style.left).not.toBe(leftBeforeSlide);
+
+    // Typing <= 6 chars stays on 424120
+    const textarea = screen.getByLabelText("Label text");
+    fireEvent.change(textarea, { target: { value: "CBL-01" } });
+    expect(screen.getByTestId("cable-label-part-number")).toHaveTextContent("Auto P/N: 424120 (Wraptor)");
+
+    // Typing 7 chars upgrades to 424122 (3x9)
+    fireEvent.change(textarea, { target: { value: "CBL-01A" } });
+    expect(screen.getByTestId("cable-label-part-number")).toHaveTextContent("Auto P/N: 424122 (Wraptor)");
+
+    // Typing 28 chars upgrades to 271904 (2x14 = 28, largest in this test catalog)
+    fireEvent.change(textarea, { target: { value: "A".repeat(28) } });
+    expect(screen.getByTestId("cable-label-part-number")).toHaveTextContent("Auto P/N: 271904 (Shrink)");
+
+    // Typing beyond largest fitting label (28 chars) is capped at 28 chars
+    fireEvent.change(textarea, { target: { value: "A".repeat(40) } });
+    expect(textarea).toHaveValue("A".repeat(28));
+
+    // Optional style filter narrows to Wraptor only (caps/warns appropriately)
+    fireEvent.change(screen.getByLabelText("Label style"), { target: { value: "Wraptor" } });
+    expect(screen.getByTestId("cable-label-part-number")).toHaveTextContent("Auto P/N: 424122 (Wraptor)");
+    expect(screen.getByText(/shorten text to fit/i)).toBeInTheDocument();
+
+    // Shortening text back to "A1" resolves to 424120
+    fireEvent.change(textarea, { target: { value: "A1" } });
+    expect(screen.getByTestId("cable-label-part-number")).toHaveTextContent("Auto P/N: 424120 (Wraptor)");
   });
 });

@@ -11,6 +11,7 @@ import {
   buildCableBraidCrosses,
   buildCableSleeveOutline,
   bundleDiameterInches,
+  cableLabelCanvasPosition,
   formatBundleDiameterLabel,
   formatCableSectionCanvasLabel,
   formatConnectorPinsLabel,
@@ -19,11 +20,13 @@ import {
   normalizeSelectedPathId,
   normalizeUnassignedConnectors,
   parsePinCount,
+  projectPointOntoSegment,
   readPinCountFromComponent,
   filterAllowedAccessoryOptionsForModule,
   filterAllowedStrainReliefOptionsForFrame,
   rankAccessoryOptionsForModule,
-  removeConnectorAndRelatedPaths
+  removeConnectorAndRelatedPaths,
+  snapPointToCableSegments
 } from "./cable-canvas-utils";
 import { buildNextCanvasId, buildNextConnectorReference, buildNextWireName } from "./cable-canvas-ids";
 import { buildConnectorPositionLookup, snapshotToWirelistRows, verifyWirelistLocation } from "./wirelist-utils";
@@ -891,5 +894,36 @@ describe("cable-canvas-utils", () => {
     expect(filterAllowedStrainReliefOptionsForFrame([plate, standoff, inactive], frame, rules).map(row => row.component.partNumber)).toEqual(["310113531"]);
     expect(filterAllowedStrainReliefOptionsForFrame([plate], otherFrame, rules)).toEqual([]);
     expect(filterAllowedStrainReliefOptionsForFrame([plate], undefined, rules)).toEqual([]);
+  });
+
+  it("snaps, slides along, and detaches cable labels relative to cable segments", () => {
+    const segments = [
+      { id: "p1", x1: 100, y1: 100, x2: 300, y2: 100 },
+      { id: "p2", x1: 300, y1: 100, x2: 300, y2: 260 }
+    ];
+    const proj = projectPointOntoSegment({ x: 200, y: 112 }, segments[0]);
+    expect(proj.distance).toBeCloseTo(12);
+    expect(proj.t).toBeCloseTo(0.5);
+    expect(proj.x).toBeCloseTo(200);
+    expect(proj.y).toBeCloseTo(100);
+
+    // Within 28px snaps onto p1
+    const snapped = snapPointToCableSegments({ x: 150, y: 120 }, segments);
+    expect(snapped).not.toBeNull();
+    expect(snapped?.pathId).toBe("p1");
+    expect(snapped?.positionAlongPath).toBeCloseTo(0.25);
+
+    // Sliding along p1 with 35px perpendicular offset stays attached via detach hysteresis
+    const sliding = snapPointToCableSegments({ x: 250, y: 135 }, segments, { currentPathId: "p1" });
+    expect(sliding?.pathId).toBe("p1");
+    expect(sliding?.positionAlongPath).toBeCloseTo(0.75);
+
+    // Dragging beyond 44px detaches
+    expect(snapPointToCableSegments({ x: 200, y: 160 }, segments, { currentPathId: "p1" })).toBeNull();
+
+    // Position along moved endpoints updates automatically
+    expect(
+      cableLabelCanvasPosition({ pathId: "p1", positionAlongPath: 0.75, location: { x: 0, y: 0 } }, segments)
+    ).toEqual({ x: 250, y: 100 });
   });
 });

@@ -1,13 +1,15 @@
 "use client";
 
 import { useMemo } from "react";
+import { selectCableLabelForBundle } from "../../../../src/domain/cable-label-selection";
 import {
   buildConnectorPairTotals,
   buildUniqueWireSections,
   formatBundleDiameterLabel,
   formatEndpointTotalLabel,
   getSleevingLabel,
-  readCanvasDraftSnapshot
+  readCanvasDraftSnapshot,
+  type CableLabel
 } from "@/lib/cable-canvas-utils";
 import { cableSectionBundleDiameters } from "@/lib/bundle-diameter";
 import {
@@ -31,9 +33,11 @@ export function DetailsSummary({
   connectors: connectorsOverride,
   junctions: junctionsOverride,
   paths: pathsOverride,
+  cableLabels: cableLabelsOverride,
   connectorCatalog = EMPTY_CATALOG,
   wireCatalog = EMPTY_CATALOG,
   sleeveCatalog = EMPTY_CATALOG,
+  labelCatalog = EMPTY_CATALOG,
   contactCatalog,
   moduleContactCompat,
   contactRelationships
@@ -43,9 +47,11 @@ export function DetailsSummary({
   connectors?: RevisionDto["snapshot"]["connectors"];
   junctions?: JunctionNode[];
   paths?: RevisionDto["snapshot"]["paths"];
+  cableLabels?: CableLabel[];
   connectorCatalog?: LibraryComponentDto[];
   wireCatalog?: LibraryComponentDto[];
   sleeveCatalog?: LibraryComponentDto[];
+  labelCatalog?: LibraryComponentDto[];
   contactCatalog?: LibraryComponentDto[];
   moduleContactCompat?: ContactCompatRow[];
   contactRelationships?: ContactRelationshipRow[];
@@ -78,6 +84,16 @@ export function DetailsSummary({
     }
     return draftSnapshot?.paths ?? snapshot.paths;
   }, [draftSnapshot?.paths, hasLiveOverrides, pathsOverride, snapshot.paths]);
+
+  const cableLabels = useMemo(() => {
+    if (cableLabelsOverride !== undefined) {
+      return cableLabelsOverride;
+    }
+    if (hasLiveOverrides) {
+      return snapshot.cableLabels ?? [];
+    }
+    return draftSnapshot?.cableLabels ?? snapshot.cableLabels ?? [];
+  }, [cableLabelsOverride, draftSnapshot?.cableLabels, hasLiveOverrides, snapshot.cableLabels]);
 
   const uniqueWireSections = useMemo(() => buildUniqueWireSections(paths), [paths]);
   const bundleDiameterBySection = useMemo(
@@ -139,6 +155,34 @@ export function DetailsSummary({
                     {` (${formatMaterialLength(section.lengthFt)})`}
                   </div>
                 ))}
+                {cableLabels
+                  .filter((label) => label.pathId === section.pathId)
+                  .map((label) => {
+                    const liveSelection = labelCatalog.length > 0
+                      ? selectCableLabelForBundle({
+                          bundleDiameterIn: section.bundleDiameterIn,
+                          text: label.text,
+                          labelStyle: label.labelStyle,
+                          labels: labelCatalog
+                        })
+                      : null;
+                    const resolvedPn = liveSelection?.selected?.partNumber ?? label.labelPartNumber ?? null;
+                    const resolvedStyle = liveSelection?.selected?.labelStyle ?? label.labelStyle;
+                    const textSummary = label.text.trim()
+                      ? ` — "${label.text.trim().replace(/\s*\n\s*/g, " / ")}"`
+                      : "";
+                    return (
+                      <div key={label.id} className={styles.materialLine}>
+                        Label:{" "}
+                        {resolvedPn
+                          ? `${resolvedPn}${resolvedStyle ? ` (${resolvedStyle})` : ""}`
+                          : section.bundleDiameterIn === null
+                            ? "diameter unavailable"
+                            : "no matching size"}
+                        {textSummary}
+                      </div>
+                    );
+                  })}
               </li>
             );
           })}

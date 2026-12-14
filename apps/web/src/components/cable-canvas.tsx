@@ -6,6 +6,12 @@ import { DetailsSummary } from "@/components/details-summary";
 import { ConnectorPickerDialog } from "@/components/connector-picker-dialog";
 import { CreateItemDialog, type CreateItemResult } from "@/components/create-item-dialog";
 import { isBlankModule } from "../../../../src/domain/library";
+import {
+  applyCableLabelTextEdit,
+  CABLE_LABEL_STYLES,
+  listAvailableLabelStyles,
+  selectCableLabelForBundle
+} from "../../../../src/domain/cable-label-selection";
 import { SimInsertControls } from "@/components/sim-insert-controls";
 import { availableSimInserts, catalogModulePins, isSimHost, normalizeCanvasSimModules, simPlacement, usableSimPins, type SimInsertAssignment, type SimRelationship } from "@/lib/sim-modules";
 import type { LibraryComponentDto, PartMediaDto, RevisionDto } from "@/lib/api";
@@ -19,6 +25,7 @@ import {
 } from "@/lib/cable-canvas-ids";
 import {
   buildConnectorPinsFromComponent,
+  cableLabelCanvasPosition,
   filterAllowedAccessoryOptionsForModule,
   filterAllowedStrainReliefOptionsForFrame,
   buildCableBraidCrosses,
@@ -29,7 +36,9 @@ import {
   getSleevingLabel,
   loadInitialCanvasDraft,
   normalizeSelectedPathId,
-  SLEEVING_OPTIONS
+  SLEEVING_OPTIONS,
+  snapPointToCableSegments,
+  type CableLabel
 } from "@/lib/cable-canvas-utils";
 import { cableSectionBundleDiameters } from "@/lib/bundle-diameter";
 import {
@@ -66,6 +75,12 @@ type DragState = {
   offsetY: number;
 };
 
+type LabelDragState = {
+  labelId: string;
+  offsetX: number;
+  offsetY: number;
+};
+
 type ConnectState = {
   fromNodeId: string;
   pointerCanvasX: number;
@@ -90,6 +105,7 @@ export function CableCanvas({
   insertAllowedRelationships = [],
   wireCatalog = [],
   sleeveCatalog = [],
+  labelCatalog = EMPTY_CATALOG,
   contactCatalog,
   moduleContactCompat,
   contactRelationships,
@@ -110,6 +126,7 @@ export function CableCanvas({
   insertAllowedRelationships?: SimRelationship[];
   wireCatalog?: LibraryComponentDto[];
   sleeveCatalog?: LibraryComponentDto[];
+  labelCatalog?: LibraryComponentDto[];
   contactCatalog?: LibraryComponentDto[];
   moduleContactCompat?: ContactCompatRow[];
   contactRelationships?: ContactRelationshipRow[];
@@ -149,8 +166,10 @@ export function CableCanvas({
   const [connectors, setConnectors] = useState<RevisionDto["snapshot"]["connectors"]>(() => initialDraft.connectors);
   const [junctions, setJunctions] = useState<JunctionNode[]>(() => initialDraft.junctions);
   const [pathsState, setPathsState] = useState<RevisionDto["snapshot"]["paths"]>(() => initialDraft.paths);
+  const [cableLabels, setCableLabels] = useState<CableLabel[]>(() => initialDraft.cableLabels);
   const [positions, setPositions] = useState<Record<string, NodePosition>>(() => initialDraft.positions);
   const [dragState, setDragState] = useState<DragState | null>(null);
+  const [labelDragState, setLabelDragState] = useState<LabelDragState | null>(null);
   const [connectState, setConnectState] = useState<ConnectState | null>(null);
   const [selectedPathId, setSelectedPathId] = useState(snapshot.paths[0]?.id ?? "");
   const [selectedEntity, setSelectedEntity] = useState<CanvasSelection | null>(
@@ -230,25 +249,18 @@ export function CableCanvas({
   const [inlineLengthEdit, setInlineLengthEdit] = useState<{ pathId: string; draft: string } | null>(null);
   const [isDetailsOpen, setIsDetailsOpen] = useState(false);
   const { canUndo, canRedo, pushCheckpoint, undo, redo } = useCanvasHistory();
-  const { dirty, conflict, saveMessage } = useCanvasPersistence({
-    revisionId,
-    baselineSnapshot: snapshot,
-    baselineSnapshotHash: snapshotHash,
-    connectors,
-    junctions,
-    paths: pathsState,
-    positions,
-    saveCanvasAction,
-    readOnly,
-    initiallyDirty: initialDraft.recoveredDirty && !readOnly
-  });
   const inlineLengthInputRef = useRef<HTMLInputElement | null>(null);
   const positionsRef = useRef(positions);
+  const cableLabelsRef = useRef(cableLabels);
   const dragStartSnapshotRef = useRef<UndoSnapshot | null>(null);
 
   useEffect(() => {
     positionsRef.current = positions;
   }, [positions]);
+
+  useEffect(() => {
+    cableLabelsRef.current = cableLabels;
+  }, [cableLabels]);
 
   useEffect(() => {
     if (!dragState) {
@@ -395,6 +407,172 @@ export function CableCanvas({
     [connectorCatalogState, connectors, junctions, pathsState, snapshot.paths, snapshot.pinMappings, wireCatalog]
   );
 
+  const pathsRef = useRef(paths);
+  useEffect(() => {
+    pathsRef.current = paths;
+  }, [paths]);
+
+  const bundleDiameterBySectionRef = useRef(bundleDiameterBySection);
+  useEffect(() => {
+    bundleDiameterBySectionRef.current = bundleDiameterBySection;
+  }, [bundleDiameterBySection]);
+
+  const resolveCableLabelSelection = useCallback(
+    (label: Pick<CableLabel, "pathId" | "text" | "labelStyle">, diameters: Map<string, number | null>) => {
+      if (!label.pathId) {
+        return null;
+      }
+      const bundleDiameterIn = diameters.get(label.pathId) ?? null;
+      return selectCableLabelForBundle({
+        bundleDiameterIn,
+        text: label.text,
+        labelStyle: label.labelStyle,
+        labels: labelCatalog
+      });
+    },
+    [labelCatalog]
+  );
+
+  const labelSelectionById = useMemo(() => {
+    const map = new Map<string, ReturnType<typeof selectCableLabelForBundle>>();
+    for (const label of cableLabels) {
+      const selection = resolveCableLabelSelection(label, bundleDiameterBySection);
+      if (selection) {
+        map.set(label.id, selection);
+      }
+    }
+    return map;
+  }, [bundleDiameterBySection, cableLabels, resolveCableLabelSelection]);
+
+  const availableLabelStyles = useMemo(() => {
+    const fromCatalog = listAvailableLabelStyles(labelCatalog);
+    const merged = [...CABLE_LABEL_STYLES];
+    for (const style of fromCatalog) {
+      if (!merged.some((existing) => existing.toLowerCase() === style.toLowerCase())) {
+        merged.push(style as (typeof CABLE_LABEL_STYLES)[number]);
+      }
+    }
+    return merged;
+  }, [labelCatalog]);
+
+  const resolvedCableLabels = useMemo(() => {
+    if (labelCatalog.length === 0) {
+      return cableLabels;
+    }
+    let changed = false;
+    const synced = cableLabels.map((label) => {
+      if (!label.pathId) {
+        if (label.labelComponentId !== undefined || label.labelPartNumber !== undefined) {
+          changed = true;
+          return { ...label, labelComponentId: undefined, labelPartNumber: undefined };
+        }
+        return label;
+      }
+      const selection = labelSelectionById.get(label.id);
+      const nextId = selection?.selected?.id;
+      const nextPartNumber = selection?.selected?.partNumber;
+      if (label.labelComponentId !== nextId || label.labelPartNumber !== nextPartNumber) {
+        changed = true;
+        return { ...label, labelComponentId: nextId, labelPartNumber: nextPartNumber };
+      }
+      return label;
+    });
+    return changed ? synced : cableLabels;
+  }, [cableLabels, labelCatalog.length, labelSelectionById]);
+
+  const { dirty, conflict, saveMessage } = useCanvasPersistence({
+    revisionId,
+    baselineSnapshot: snapshot,
+    baselineSnapshotHash: snapshotHash,
+    connectors,
+    junctions,
+    paths: pathsState,
+    cableLabels: resolvedCableLabels,
+    positions,
+    saveCanvasAction,
+    readOnly,
+    initiallyDirty: initialDraft.recoveredDirty && !readOnly
+  });
+
+  useEffect(() => {
+    if (!labelDragState) {
+      return;
+    }
+    const onPointerMove = (event: globalThis.PointerEvent) => {
+      const canvas = canvasRef.current;
+      if (!canvas) {
+        return;
+      }
+      const rect = canvas.getBoundingClientRect();
+      const pointerX = event.clientX - rect.left;
+      const pointerY = event.clientY - rect.top;
+      const targetX = Math.max(24, Math.min(rect.width - 24, pointerX - labelDragState.offsetX));
+      const targetY = Math.max(18, Math.min(rect.height - 18, pointerY - labelDragState.offsetY));
+      setCableLabels((previous) =>
+        previous.map((label) => {
+          if (label.id !== labelDragState.labelId) {
+            return label;
+          }
+          const snapped = snapPointToCableSegments(
+            { x: targetX, y: targetY },
+            pathsRef.current,
+            { currentPathId: label.pathId }
+          );
+          if (snapped) {
+            const nextDraft: CableLabel = {
+              ...label,
+              pathId: snapped.pathId,
+              positionAlongPath: snapped.positionAlongPath,
+              location: { x: snapped.x, y: snapped.y }
+            };
+            const selection = resolveCableLabelSelection(nextDraft, bundleDiameterBySectionRef.current);
+            return {
+              ...nextDraft,
+              ...(labelCatalog.length > 0
+                ? {
+                    labelComponentId: selection?.selected?.id,
+                    labelPartNumber: selection?.selected?.partNumber
+                  }
+                : {})
+            };
+          }
+          return {
+            ...label,
+            pathId: undefined,
+            positionAlongPath: undefined,
+            location: { x: targetX, y: targetY },
+            labelComponentId: undefined,
+            labelPartNumber: undefined
+          };
+        })
+      );
+    };
+    const onPointerUp = () => {
+      const dragStartSnapshot = dragStartSnapshotRef.current;
+      const startLabel = dragStartSnapshot?.cableLabels.find((entry) => entry.id === labelDragState.labelId);
+      const endLabel = cableLabelsRef.current.find((entry) => entry.id === labelDragState.labelId);
+      const moved = Boolean(
+        startLabel &&
+          endLabel &&
+          (startLabel.pathId !== endLabel.pathId ||
+            startLabel.positionAlongPath !== endLabel.positionAlongPath ||
+            startLabel.location?.x !== endLabel.location?.x ||
+            startLabel.location?.y !== endLabel.location?.y)
+      );
+      if (moved && dragStartSnapshot) {
+        pushCheckpoint(dragStartSnapshot);
+      }
+      dragStartSnapshotRef.current = null;
+      setLabelDragState(null);
+    };
+    window.addEventListener("pointermove", onPointerMove);
+    window.addEventListener("pointerup", onPointerUp);
+    return () => {
+      window.removeEventListener("pointermove", onPointerMove);
+      window.removeEventListener("pointerup", onPointerUp);
+    };
+  }, [labelCatalog.length, labelDragState, pushCheckpoint, resolveCableLabelSelection]);
+
   const normalizedSelectedPathId = useMemo(
     () => normalizeSelectedPathId(pathsState, selectedPathId),
     [pathsState, selectedPathId]
@@ -427,9 +605,17 @@ export function CableCanvas({
       const connector = connectors.find((entry) => entry.id === selectedEntity.id);
       return connector ? `${isFrameHousingConnector(connector) ? "frame" : "connector"} ${connector.reference}` : "connector";
     }
+    if (selectedEntity.type === "cableLabel") {
+      const cableLabel = cableLabels.find((entry) => entry.id === selectedEntity.id);
+      if (!cableLabel) {
+        return "label";
+      }
+      const selectedPart = labelSelectionById.get(cableLabel.id)?.selected?.partNumber ?? cableLabel.labelPartNumber;
+      return selectedPart ? `label ${selectedPart}` : "label (unsnapped)";
+    }
     const junction = junctions.find((entry) => entry.id === selectedEntity.id);
     return junction ? `junction ${junction.label ?? junction.id}` : "junction";
-  }, [connectors, junctions, pathsState, selectedEntity]);
+  }, [cableLabels, connectors, junctions, labelSelectionById, pathsState, selectedEntity]);
   const frameCatalog = useMemo(
     () => connectorCatalogState.filter((component) => isCanvasFramePart(component)),
     [connectorCatalogState]
@@ -468,6 +654,21 @@ export function CableCanvas({
     }
     return junctions.find((junction) => junction.id === selectedEntity.id) ?? null;
   }, [junctions, selectedEntity]);
+  const selectedCableLabel = useMemo(() => {
+    if (!selectedEntity || selectedEntity.type !== "cableLabel") {
+      return null;
+    }
+    return cableLabels.find((label) => label.id === selectedEntity.id) ?? null;
+  }, [cableLabels, selectedEntity]);
+  const selectedCableLabelSelection = selectedCableLabel
+    ? labelSelectionById.get(selectedCableLabel.id) ?? null
+    : null;
+  const selectedCableLabelSection = selectedCableLabel?.pathId
+    ? pathsState.find((path) => path.id === selectedCableLabel.pathId) ?? null
+    : null;
+  const selectedCableLabelBundleDiameter = selectedCableLabel?.pathId
+    ? bundleDiameterBySection.get(selectedCableLabel.pathId) ?? null
+    : null;
   const selectedConnectorLibraryId = selectedConnector?.libraryComponentId;
   const simSearchTarget = typeof connectorSearchTarget !== "string" && "simSlotId" in connectorSearchTarget ? connectorSearchTarget : null;
   const selectedSimModule = simSearchTarget?.moduleSlotId
@@ -581,6 +782,91 @@ export function CableCanvas({
     setSelectedEntity({ type: "junction", id: junctionId });
   };
 
+  const addCableLabel = () => {
+    if (readOnly) {
+      return;
+    }
+    pushUndoCheckpoint();
+    const labelId = buildNextCanvasId(
+      cableLabels.map((label) => label.id),
+      "lbl_canvas_"
+    );
+    const location = {
+      x: 110 + (cableLabels.length % 5) * 130,
+      y: 52 + Math.floor(cableLabels.length / 5) * 58
+    };
+    setCableLabels((previous) => [
+      ...previous,
+      {
+        id: labelId,
+        location,
+        text: ""
+      }
+    ]);
+    setSelectedEntity({ type: "cableLabel", id: labelId });
+  };
+
+  const updateSelectedCableLabelText = (rawNextText: string) => {
+    if (readOnly || !selectedCableLabel) {
+      return;
+    }
+    const candidates = selectedCableLabelSelection?.candidates ?? [];
+    const nextText = selectedCableLabel.pathId && candidates.length > 0
+      ? applyCableLabelTextEdit(selectedCableLabel.text, rawNextText, candidates)
+      : rawNextText.replace(/\r\n?/g, "\n");
+    if (nextText === selectedCableLabel.text) {
+      return;
+    }
+    pushUndoCheckpoint();
+    setCableLabels((previous) =>
+      previous.map((label) => {
+        if (label.id !== selectedCableLabel.id) {
+          return label;
+        }
+        const updated: CableLabel = { ...label, text: nextText };
+        const nextSelection = resolveCableLabelSelection(updated, bundleDiameterBySection);
+        return {
+          ...updated,
+          ...(labelCatalog.length > 0
+            ? {
+                labelComponentId: nextSelection?.selected?.id,
+                labelPartNumber: nextSelection?.selected?.partNumber
+              }
+            : {})
+        };
+      })
+    );
+  };
+
+  const updateSelectedCableLabelStyle = (nextStyleRaw: string) => {
+    if (readOnly || !selectedCableLabel) {
+      return;
+    }
+    const nextStyle = nextStyleRaw.trim() || undefined;
+    if (nextStyle === selectedCableLabel.labelStyle) {
+      return;
+    }
+    pushUndoCheckpoint();
+    setCableLabels((previous) =>
+      previous.map((label) => {
+        if (label.id !== selectedCableLabel.id) {
+          return label;
+        }
+        const updated: CableLabel = { ...label, labelStyle: nextStyle };
+        const nextSelection = resolveCableLabelSelection(updated, bundleDiameterBySection);
+        return {
+          ...updated,
+          ...(labelCatalog.length > 0
+            ? {
+                labelComponentId: nextSelection?.selected?.id,
+                labelPartNumber: nextSelection?.selected?.partNumber
+              }
+            : {})
+        };
+      })
+    );
+  };
+
   const addPathBetweenNodes = (fromId: string, toId: string) => {
     if (readOnly) {
       return;
@@ -628,6 +914,7 @@ export function CableCanvas({
       connectors,
       junctions,
       paths: pathsState,
+      cableLabels,
       positions,
       selectedEntity,
       selectedPathId
@@ -642,10 +929,12 @@ export function CableCanvas({
     setConnectors(snapshotToApply.connectors);
     setJunctions(snapshotToApply.junctions);
     setPathsState(snapshotToApply.paths);
+    setCableLabels(snapshotToApply.cableLabels);
     setPositions(snapshotToApply.positions);
     setSelectedEntity(snapshotToApply.selectedEntity);
     setSelectedPathId(snapshotToApply.selectedPathId);
     setDragState(null);
+    setLabelDragState(null);
     setConnectState(null);
     setInlineLengthEdit(null);
   }
@@ -679,6 +968,15 @@ export function CableCanvas({
     if (!selectedEntity) {
       return;
     }
+    if (selectedEntity.type === "cableLabel") {
+      pushUndoCheckpoint();
+      setCableLabels((previous) => previous.filter((label) => label.id !== selectedEntity.id));
+      setSelectedEntity(null);
+      if (labelDragState?.labelId === selectedEntity.id) {
+        setLabelDragState(null);
+      }
+      return;
+    }
     if (selectedEntity.type === "path") {
       const selectedPathEntry = pathsState.find((path) => path.id === selectedEntity.id);
       // Wirelist-owned wire runs are only deletable from the wirelist grid.
@@ -688,11 +986,34 @@ export function CableCanvas({
       pushUndoCheckpoint();
       const nextPaths = pathsState.filter((path) => path.id !== selectedEntity.id);
       setPathsState(nextPaths);
+      setCableLabels((previous) =>
+        previous.map((label) =>
+          label.pathId === selectedEntity.id
+            ? {
+                ...label,
+                location: cableLabelCanvasPosition(label, paths),
+                pathId: undefined,
+                positionAlongPath: undefined,
+                labelComponentId: undefined,
+                labelPartNumber: undefined
+              }
+            : label
+        )
+      );
       setSelectedPathId(normalizeSelectedPathId(nextPaths, ""));
       setSelectedEntity(null);
       return;
     }
     pushUndoCheckpoint();
+    const removedPathIds = new Set(
+      pathsState
+        .filter(
+          (path) =>
+            !isWireRunPath(path) &&
+            (path.fromConnectorId === selectedEntity.id || path.toConnectorId === selectedEntity.id)
+        )
+        .map((path) => path.id)
+    );
     const nextPaths = pathsState.filter(
       (path) =>
         isWireRunPath(path) ||
@@ -706,6 +1027,22 @@ export function CableCanvas({
       setJunctions((previous) => previous.filter((junction) => junction.id !== selectedEntity.id));
     }
     setPathsState(nextPaths);
+    if (removedPathIds.size > 0) {
+      setCableLabels((previous) =>
+        previous.map((label) =>
+          label.pathId && removedPathIds.has(label.pathId)
+            ? {
+                ...label,
+                location: cableLabelCanvasPosition(label, paths),
+                pathId: undefined,
+                positionAlongPath: undefined,
+                labelComponentId: undefined,
+                labelPartNumber: undefined
+              }
+            : label
+        )
+      );
+    }
     setPositions(nextPositions);
     setSelectedPathId(normalizeSelectedPathId(nextPaths, selectedPathId));
     setSelectedEntity(null);
@@ -1195,7 +1532,7 @@ export function CableCanvas({
 
   const handleCanvasBackgroundPointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
     const target = event.target as HTMLElement;
-    if (target.closest(`.${styles.connectorNode}, .${styles.junctionNode}, .${styles.connectHandle}`)) {
+    if (target.closest(`.${styles.connectorNode}, .${styles.junctionNode}, .${styles.connectHandle}, .${styles.cableMarkerTag}`)) {
       return;
     }
     if (
@@ -1302,6 +1639,9 @@ export function CableCanvas({
           </button>
           <button type="button" onClick={addJunction} disabled={readOnly}>
             Add junction
+          </button>
+          <button type="button" onClick={addCableLabel} disabled={readOnly}>
+            Add label
           </button>
           <button type="button" className={styles.deleteButton} onClick={removeSelectedEntity} disabled={readOnly || !selectedEntity}>
             Delete
@@ -1655,6 +1995,85 @@ export function CableCanvas({
               <span className={styles.connectorPartNumber}>Id: {selectedJunction.id}</span>
             </div>
           ) : null}
+          {selectedEntity?.type === "cableLabel" && selectedCableLabel ? (
+            <div className={`${styles.detailPanel} ${styles.labelEditorPanel}`} data-testid="cable-label-editor">
+              <label className={styles.labelTextField}>
+                Label text
+                <textarea
+                  className={styles.labelTextarea}
+                  rows={3}
+                  value={selectedCableLabel.text}
+                  disabled={readOnly}
+                  onChange={(event) => updateSelectedCableLabelText(event.target.value)}
+                  placeholder={
+                    selectedCableLabelSelection?.largest
+                      ? `Up to ${selectedCableLabelSelection.largest.maxLines} lines × ${selectedCableLabelSelection.largest.maxCharactersPerLine} chars/line`
+                      : "Drag label onto a cable leg to size automatically"
+                  }
+                />
+              </label>
+              <label className={styles.labelStyleField}>
+                Label style
+                <select
+                  value={selectedCableLabel.labelStyle ?? ""}
+                  disabled={readOnly}
+                  onChange={(event) => updateSelectedCableLabelStyle(event.target.value)}
+                >
+                  <option value="">Auto (any style)</option>
+                  {availableLabelStyles.map((style) => (
+                    <option key={style} value={style}>
+                      {style}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <div className={styles.labelMetaSummary} data-testid="cable-label-meta">
+                {!selectedCableLabel.pathId ? (
+                  <>
+                    <span className={styles.labelMetaPrimary}>Not snapped to a cable leg</span>
+                    <span className={styles.labelMetaSecondary}>
+                      Drag this label onto a cable leg to auto-select a part number from its bundle diameter.
+                    </span>
+                  </>
+                ) : selectedCableLabelSelection?.selected ? (
+                  <>
+                    <span className={styles.labelMetaPrimary} data-testid="cable-label-part-number">
+                      Auto P/N: {selectedCableLabelSelection.selected.partNumber} ({selectedCableLabelSelection.selected.labelStyle})
+                    </span>
+                    <span className={styles.labelMetaSecondary} data-testid="cable-label-limits">
+                      {selectedCableLabelSelection.wrappedLines.length}/{selectedCableLabelSelection.selected.maxLines} lines · max{" "}
+                      {selectedCableLabelSelection.selected.maxCharactersPerLine} chars/line
+                    </span>
+                    <span className={styles.labelMetaSecondary}>
+                      {selectedCableLabelSection?.wireName ?? selectedCableLabel.pathId} ·{" "}
+                      {formatBundleDiameterLabel(selectedCableLabelBundleDiameter)}
+                      {selectedCableLabelSelection.largest &&
+                      selectedCableLabelSelection.largest.id !== selectedCableLabelSelection.selected.id
+                        ? ` · upgrades up to ${selectedCableLabelSelection.largest.partNumber} (${selectedCableLabelSelection.largest.maxLines}×${selectedCableLabelSelection.largest.maxCharactersPerLine})`
+                        : " · max capacity for this leg"}
+                    </span>
+                    {selectedCableLabelSelection.overflow ? (
+                      <span className={styles.labelMetaWarning}>
+                        Text exceeds {selectedCableLabelSelection.selected.partNumber} limit — shorten text to fit.
+                      </span>
+                    ) : null}
+                  </>
+                ) : (
+                  <>
+                    <span className={styles.labelMetaWarning} data-testid="cable-label-part-number">
+                      {selectedCableLabelBundleDiameter === null
+                        ? "Bundle diameter unavailable"
+                        : `No matching label for ${formatBundleDiameterLabel(selectedCableLabelBundleDiameter)}`}
+                    </span>
+                    <span className={styles.labelMetaSecondary}>
+                      {selectedCableLabelSection?.wireName ?? selectedCableLabel.pathId}
+                      {selectedCableLabel.labelStyle ? ` · style filter: ${selectedCableLabel.labelStyle}` : ""}
+                    </span>
+                  </>
+                )}
+              </div>
+            </div>
+          ) : null}
           {!selectedEntity ? <div className={styles.detailPanelEmpty} aria-hidden="true" /> : null}
         </div>
         {createNewItemAction && !hasModuleCreationContext ? <div className={styles.createItemActions}>
@@ -1870,6 +2289,67 @@ export function CableCanvas({
           );
         })}
 
+        {cableLabels.map((label) => {
+          const position = cableLabelCanvasPosition(label, paths);
+          const selection = labelSelectionById.get(label.id);
+          const resolvedPartNumber = selection?.selected?.partNumber ?? label.labelPartNumber;
+          const resolvedStyle = selection?.selected?.labelStyle ?? label.labelStyle;
+          const displayText = selection?.selected
+            ? selection.wrappedLines.join("\n")
+            : label.text;
+          const isSelected = selectedEntity?.type === "cableLabel" && selectedEntity.id === label.id;
+          const isSnapped = Boolean(label.pathId);
+          return (
+            <button
+              key={label.id}
+              type="button"
+              disabled={readOnly}
+              data-testid={`cable-marker-${label.id}`}
+              data-snapped-path={label.pathId ?? ""}
+              data-part-number={resolvedPartNumber ?? ""}
+              aria-label={
+                resolvedPartNumber
+                  ? `Cable label ${resolvedPartNumber}${label.text ? `: ${label.text}` : ""}`
+                  : `Unsnapped cable label${label.text ? `: ${label.text}` : ""}`
+              }
+              className={`${styles.cableMarkerTag}${
+                !isSnapped ? ` ${styles.cableMarkerTagUnsnapped}` : ""
+              }${isSelected ? ` ${styles.cableMarkerTagSelected}` : ""}`}
+              style={{ left: `${position.x}px`, top: `${position.y}px` }}
+              onPointerDown={(event) => {
+                if (readOnly) {
+                  return;
+                }
+                event.stopPropagation();
+                const canvasRect = canvasRef.current?.getBoundingClientRect();
+                const pointerX = canvasRect ? event.clientX - canvasRect.left : position.x;
+                const pointerY = canvasRect ? event.clientY - canvasRect.top : position.y;
+                dragStartSnapshotRef.current = createUndoSnapshot();
+                setSelectedEntity({ type: "cableLabel", id: label.id });
+                setLabelDragState({
+                  labelId: label.id,
+                  offsetX: pointerX - position.x,
+                  offsetY: pointerY - position.y
+                });
+              }}
+              onClick={(event) => {
+                event.stopPropagation();
+                setSelectedEntity({ type: "cableLabel", id: label.id });
+              }}
+            >
+              <span className={styles.cableMarkerTagHeader}>
+                <span>{resolvedPartNumber ? `P/N ${resolvedPartNumber}` : isSnapped ? "No match" : "Label"}</span>
+                {resolvedStyle ? <span>{resolvedStyle}</span> : !isSnapped ? <span>Drag to cable</span> : null}
+              </span>
+              {displayText ? (
+                <span className={styles.cableMarkerTagText}>{displayText}</span>
+              ) : (
+                <span className={styles.cableMarkerTagPlaceholder}>Empty text</span>
+              )}
+            </button>
+          );
+        })}
+
         {connectors.map((connector) => {
           const position = positions[connector.id] ?? { x: 0, y: 0 };
           const visual = connectorVisualById.get(connector.id);
@@ -2054,9 +2534,11 @@ export function CableCanvas({
             connectors={connectors}
             junctions={junctions}
             paths={pathsState}
+            cableLabels={resolvedCableLabels}
             connectorCatalog={connectorCatalogState}
             wireCatalog={wireCatalog}
             sleeveCatalog={sleeveCatalog}
+            labelCatalog={labelCatalog}
             contactCatalog={contactCatalog}
             moduleContactCompat={moduleContactCompat}
             contactRelationships={contactRelationships}

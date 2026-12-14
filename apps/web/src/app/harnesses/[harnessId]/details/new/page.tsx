@@ -28,6 +28,7 @@ export default async function HarnessDetailsPage({
     connectorCatalog,
     wireCatalog,
     sleeveCatalog,
+    labelCatalog,
     bom,
     contactCatalog,
     moduleContactCompat,
@@ -44,6 +45,10 @@ export default async function HarnessDetailsPage({
     }),
     listLibraryComponents({
       category: "sleeve-tube-braid",
+      isActive: true
+    }),
+    listLibraryComponents({
+      category: "label",
       isActive: true
     }),
     getRevisionBom(harness.currentRevisionId),
@@ -70,6 +75,7 @@ export default async function HarnessDetailsPage({
           connectorCatalog={connectorCatalog}
           wireCatalog={wireCatalog}
           sleeveCatalog={sleeveCatalog}
+          labelCatalog={labelCatalog}
           contactCatalog={contactCatalog}
           moduleContactCompat={moduleContactCompat}
           contactRelationships={contactRelationships}

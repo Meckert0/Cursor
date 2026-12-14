@@ -298,6 +298,16 @@ export interface RevisionDto {
       label?: string;
       junctionType?: string;
     }>;
+    cableLabels?: Array<{
+      id: string;
+      pathId?: string;
+      positionAlongPath?: number;
+      location?: { x: number; y: number };
+      text: string;
+      labelStyle?: string;
+      labelComponentId?: string;
+      labelPartNumber?: string;
+    }>;
     paths: Array<{
       id: string;
       runNumber?: number;

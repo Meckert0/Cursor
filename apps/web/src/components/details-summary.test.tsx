@@ -382,4 +382,85 @@ describe("DetailsSummary", () => {
     expect(screen.getByText("Total material length: 18 in")).toBeInTheDocument();
     expect(screen.queryByText(/Shrink tubing/)).not.toBeInTheDocument();
   });
+
+  it("displays snapped cable leg labels with resolved part numbers in DetailsSummary", () => {
+    const snapshot = {
+      connectors: [
+        { id: "c1", reference: "J1", pins: [{ id: "1", number: "1" }] },
+        { id: "c2", reference: "J2", pins: [{ id: "1", number: "1" }] }
+      ],
+      junctions: [],
+      cableLabels: [
+        {
+          id: "lbl_1",
+          pathId: "p1",
+          positionAlongPath: 0.5,
+          text: "POWER FEED",
+          labelPartNumber: "424122"
+        }
+      ],
+      paths: [
+        { id: "p1", wireName: "section1", fromConnectorId: "c1", toConnectorId: "c2", pathType: "cable", length: 12, sleeving: "none" },
+        { id: "w1", wireName: "W1", fromConnectorId: "c1", toConnectorId: "c2", pathType: "wire", wirelistManaged: true, wireComponentId: "w-22", fromLocation: "J1 - 1", toLocation: "J2 - 1" }
+      ],
+      pinMappings: [],
+      bundles: [],
+      annotations: []
+    } as RevisionDto["snapshot"];
+
+    const labelCatalog: LibraryComponentDto[] = [
+      {
+        id: "prt-label-424120",
+        category: "label",
+        family: "Wraptor",
+        partNumber: "424120",
+        description: "Wraptor 0.75\"",
+        isActive: true,
+        isReviewed: true,
+        stockStatus: "unknown",
+        attributes: { labelStyle: "Wraptor", fitDiameterMinIn: 0, fitDiameterMaxIn: 0.125, maxLines: 1, maxCharactersPerLine: 6 }
+      },
+      {
+        id: "prt-label-424122",
+        category: "label",
+        family: "Wraptor",
+        partNumber: "424122",
+        description: "Wraptor 1.25\"",
+        isActive: true,
+        isReviewed: true,
+        stockStatus: "unknown",
+        attributes: { labelStyle: "Wraptor", fitDiameterMinIn: 0, fitDiameterMaxIn: 0.2, maxLines: 3, maxCharactersPerLine: 9 }
+      }
+    ];
+
+    const wireCatalog: LibraryComponentDto[] = [
+      {
+        id: "w-22",
+        category: "wire",
+        family: "Wire",
+        partNumber: "M22759/16-22",
+        description: "22 AWG wire",
+        isActive: true,
+        isReviewed: true,
+        stockStatus: "in_stock",
+        createdByUserId: "u1",
+        createdAt: "2026-01-01T00:00:00.000Z",
+        lastEditedByUserId: "u1",
+        lastEditedAt: "2026-01-01T00:00:00.000Z",
+        updatedAt: "2026-01-01T00:00:00.000Z",
+        attributes: { awg: "22", color: "White", overallDia: 0.062 }
+      }
+    ];
+
+    render(
+      <DetailsSummary
+        revisionId="rev-label-details"
+        snapshot={snapshot}
+        wireCatalog={wireCatalog}
+        labelCatalog={labelCatalog}
+      />
+    );
+
+    expect(screen.getByText('Label: 424122 (Wraptor) — "POWER FEED"')).toBeInTheDocument();
+  });
 });

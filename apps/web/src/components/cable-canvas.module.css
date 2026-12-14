@@ -73,7 +73,8 @@
 .toolbar input,
 .detailPanel button,
 .detailPanel select,
-.detailPanel input {
+.detailPanel input,
+.detailPanel textarea {
   border: 1px solid #cbd5e1;
   border-radius: 8px;
   background: #fff;
@@ -625,4 +626,115 @@
 
 .selectedNode {
   box-shadow: 0 0 0 2px #2563eb;
+}
+
+.cableMarkerTag {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  z-index: 2;
+  min-width: 72px;
+  max-width: 196px;
+  padding: 4px 7px;
+  border: 1.5px solid #d97706;
+  border-radius: 6px;
+  background: #fef9c3;
+  color: #1e293b;
+  font: inherit;
+  text-align: left;
+  cursor: grab;
+  user-select: none;
+  display: grid;
+  gap: 2px;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.14);
+}
+
+.cableMarkerTag:active {
+  cursor: grabbing;
+}
+
+.cableMarkerTagUnsnapped {
+  border-style: dashed;
+  border-color: #64748b;
+  background: #f8fafc;
+}
+
+.cableMarkerTagSelected {
+  border-color: #2563eb;
+  box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.35);
+}
+
+.cableMarkerTagHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 10px;
+  font-weight: 700;
+  color: #92400e;
+  line-height: 1.2;
+}
+
+.cableMarkerTagUnsnapped .cableMarkerTagHeader {
+  color: #475569;
+}
+
+.cableMarkerTagText {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 10px;
+  line-height: 1.25;
+  color: #0f172a;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.cableMarkerTagPlaceholder {
+  font-size: 10px;
+  font-style: italic;
+  color: #64748b;
+}
+
+.labelEditorPanel {
+  align-items: start;
+  gap: 14px;
+}
+
+.labelTextField {
+  flex: 1 1 280px;
+  min-width: min(100%, 220px);
+}
+
+.labelTextarea {
+  width: 100%;
+  min-height: 58px;
+  resize: vertical;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 12px;
+  line-height: 1.35;
+}
+
+.labelStyleField {
+  flex: 0 0 175px;
+}
+
+.labelMetaSummary {
+  display: grid;
+  gap: 3px;
+  font-size: 12px;
+  color: #334155;
+  padding-top: 18px;
+  min-width: 220px;
+}
+
+.labelMetaPrimary {
+  font-weight: 600;
+  color: #0f172a;
+}
+
+.labelMetaSecondary {
+  color: #475569;
+}
+
+.labelMetaWarning {
+  color: #b91c1c;
+  font-weight: 600;
 }

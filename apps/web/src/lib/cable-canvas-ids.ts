@@ -19,7 +19,10 @@ export function buildNextSectionName(paths: RevisionDto["snapshot"]["paths"]): s
   return `section${next}`;
 }
 
-export function buildNextCanvasId(existingIds: string[], prefix: "c_canvas_" | "j_canvas_" | "p_canvas_"): string {
+export function buildNextCanvasId(
+  existingIds: string[],
+  prefix: "c_canvas_" | "j_canvas_" | "p_canvas_" | "lbl_canvas_"
+): string {
   const used = new Set(existingIds);
   let next = used.size + 1;
   while (used.has(`${prefix}${next}`)) {

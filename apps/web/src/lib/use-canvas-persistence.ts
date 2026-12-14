@@ -33,6 +33,7 @@ type UseCanvasPersistenceInput = {
   connectors: RevisionDto["snapshot"]["connectors"];
   junctions: NonNullable<RevisionDto["snapshot"]["junctions"]>;
   paths: RevisionDto["snapshot"]["paths"];
+  cableLabels: NonNullable<RevisionDto["snapshot"]["cableLabels"]>;
   positions: CanvasLocalDraft["positions"];
   saveCanvasAction?: SaveCanvasAction;
   readOnly?: boolean;
@@ -46,6 +47,7 @@ export function useCanvasPersistence({
   connectors,
   junctions,
   paths,
+  cableLabels,
   positions,
   saveCanvasAction,
   readOnly = false,
@@ -88,6 +90,7 @@ export function useCanvasPersistence({
         connectors,
         junctions,
         paths,
+        cableLabels,
         positions,
         dirty,
         updatedAt: new Date().toISOString()
@@ -96,7 +99,7 @@ export function useCanvasPersistence({
     } catch {
       // ignore storage failures
     }
-  }, [connectors, dirty, junctions, layoutStorageKey, paths, positions, revisionId]);
+  }, [cableLabels, connectors, dirty, junctions, layoutStorageKey, paths, positions, revisionId]);
 
   useEffect(() => {
     if (skipDirtyTrackingRef.current) {
@@ -111,7 +114,7 @@ export function useCanvasPersistence({
     setSaveMessage("Unsaved changes.");
     // Intentionally omit saveCanvasAction: Next.js revalidation can replace the
     // server-action reference without any canvas content change.
-  }, [connectors, conflict, junctions, paths, positions, readOnly]);
+  }, [cableLabels, connectors, conflict, junctions, paths, positions, readOnly]);
 
   useEffect(() => {
     const saveAction = saveCanvasActionRef.current;
@@ -130,6 +133,7 @@ export function useCanvasPersistence({
           connectors,
           junctions,
           paths,
+          cableLabels,
           positions
         });
         const result = await saveAction({
@@ -160,6 +164,7 @@ export function useCanvasPersistence({
           connectors,
           junctions,
           paths,
+          cableLabels,
           positions,
           dirty: false,
           updatedAt: new Date().toISOString()
@@ -179,6 +184,7 @@ export function useCanvasPersistence({
   }, [
     baseline,
     baselineHash,
+    cableLabels,
     conflict,
     connectors,
     dirty,

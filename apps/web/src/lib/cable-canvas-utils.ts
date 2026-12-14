@@ -22,11 +22,13 @@ type NodePosition = {
 type Connector = RevisionDto["snapshot"]["connectors"][number];
 type Path = RevisionDto["snapshot"]["paths"][number];
 type Junction = NonNullable<RevisionDto["snapshot"]["junctions"]>[number];
+export type CableLabel = NonNullable<RevisionDto["snapshot"]["cableLabels"]>[number];
 
 export type CanvasLocalDraft = {
   connectors: Connector[];
   junctions: Junction[];
   paths: Path[];
+  cableLabels?: CableLabel[];
   positions: Record<string, NodePosition>;
   dirty?: boolean;
   updatedAt?: string;
@@ -80,6 +82,7 @@ export function buildSnapshotFromCanvas(
     connectors: Connector[];
     junctions: Junction[];
     paths: Path[];
+    cableLabels?: CableLabel[];
     positions: Record<string, NodePosition>;
   }
 ): RevisionDto["snapshot"] {
@@ -93,6 +96,20 @@ export function buildSnapshotFromCanvas(
   const wireRunPaths = baselineWireRuns;
   const mergedPaths = mergeSnapshotPaths(cablePaths, wireRunPaths);
   const pathIds = new Set(mergedPaths.map((path) => path.id));
+  const cablePathIds = new Set(cablePaths.map((path) => path.id));
+  const rawCableLabels = input.cableLabels ?? baseline.cableLabels;
+  const cableLabels = rawCableLabels?.map((label) => {
+    if (label.pathId && !cablePathIds.has(label.pathId)) {
+      return {
+        ...label,
+        pathId: undefined,
+        positionAlongPath: undefined,
+        labelComponentId: undefined,
+        labelPartNumber: undefined
+      };
+    }
+    return label;
+  });
 
   // Wire runs are copied from the baseline. If a canvas edit would still
   // change a wirelist row, preserveWirelistAcrossCanvasEdit puts the original
@@ -109,6 +126,7 @@ export function buildSnapshotFromCanvas(
       ...junction,
       location: input.positions[junction.id] ?? junction.location
     })),
+    ...(cableLabels && cableLabels.length > 0 ? { cableLabels } : { cableLabels: undefined }),
     paths: mergedPaths,
     // Wirelist-owned pin mappings survive canvas edits even when their
     // connectors are deleted; the verifier flags them until the connector is
@@ -159,9 +177,10 @@ function loadLegacyLayoutPositions(revisionId: string): Record<string, NodePosit
 export function loadInitialCanvasDraft(
   revisionId: string,
   snapshot: RevisionDto["snapshot"]
-): CanvasLocalDraft & { recoveredDirty: boolean } {
+): CanvasLocalDraft & { cableLabels: CableLabel[]; recoveredDirty: boolean } {
   const serverConnectors = normalizeUnassignedConnectors(snapshot.connectors);
   const serverJunctions = snapshot.junctions ?? [];
+  const serverCableLabels = snapshot.cableLabels ?? [];
   const serverPaths = normalizePathsWithWireDefaults(snapshot.paths, snapshot.pinMappings);
   const { cablePaths } = partitionSnapshotPaths(serverPaths, snapshot.pinMappings);
   const serverPositions = buildDefaultPositions(serverConnectors, serverJunctions);
@@ -174,6 +193,7 @@ export function loadInitialCanvasDraft(
       connectors: serverConnectors,
       junctions: serverJunctions,
       paths: cablePaths,
+      cableLabels: serverCableLabels,
       positions: serverPositions,
       dirty: false,
       recoveredDirty: false
@@ -184,6 +204,7 @@ export function loadInitialCanvasDraft(
     Array.isArray(draft?.connectors) ? draft.connectors : serverConnectors
   );
   const junctions = Array.isArray(draft?.junctions) ? draft.junctions : serverJunctions;
+  const cableLabels = Array.isArray(draft?.cableLabels) ? draft.cableLabels : serverCableLabels;
   const draftPaths = Array.isArray(draft?.paths)
     ? normalizePathsWithWireDefaults(draft.paths, snapshot.pinMappings)
     : cablePaths;
@@ -196,6 +217,7 @@ export function loadInitialCanvasDraft(
     connectors,
     junctions,
     paths,
+    cableLabels,
     positions: {
       ...buildDefaultPositions(connectors, junctions),
       ...legacyLayoutPositions,
@@ -430,13 +452,125 @@ export function normalizePathsWithWireDefaults(
 export function readCanvasDraftSnapshot(
   revisionId: string,
   snapshot: RevisionDto["snapshot"]
-): Pick<RevisionDto["snapshot"], "connectors" | "junctions" | "paths"> {
+): Pick<RevisionDto["snapshot"], "connectors" | "junctions" | "paths" | "cableLabels"> {
   const loaded = loadInitialCanvasDraft(revisionId, snapshot);
   return {
     connectors: loaded.connectors,
     junctions: loaded.junctions,
-    paths: loaded.paths
+    paths: loaded.paths,
+    cableLabels: loaded.cableLabels
   };
+}
+
+export type CanvasCableSegment = {
+  id: string;
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
+};
+
+const LABEL_MIN_POSITION_T = 0.06;
+const LABEL_MAX_POSITION_T = 0.94;
+export const CABLE_LABEL_SNAP_THRESHOLD_PX = 28;
+export const CABLE_LABEL_DETACH_THRESHOLD_PX = 44;
+
+export function projectPointOntoSegment(
+  point: NodePosition,
+  segment: CanvasCableSegment
+): { x: number; y: number; t: number; distance: number } {
+  const dx = segment.x2 - segment.x1;
+  const dy = segment.y2 - segment.y1;
+  const lengthSq = dx * dx + dy * dy;
+  if (lengthSq <= 1e-6) {
+    const distance = Math.hypot(point.x - segment.x1, point.y - segment.y1);
+    return { x: segment.x1, y: segment.y1, t: 0.5, distance };
+  }
+  const rawT = ((point.x - segment.x1) * dx + (point.y - segment.y1) * dy) / lengthSq;
+  const clampedForDist = Math.max(0, Math.min(1, rawT));
+  const closestX = segment.x1 + clampedForDist * dx;
+  const closestY = segment.y1 + clampedForDist * dy;
+  const distance = Math.hypot(point.x - closestX, point.y - closestY);
+  const t = Math.max(LABEL_MIN_POSITION_T, Math.min(LABEL_MAX_POSITION_T, rawT));
+  return {
+    x: segment.x1 + t * dx,
+    y: segment.y1 + t * dy,
+    t,
+    distance
+  };
+}
+
+export function snapPointToCableSegments(
+  point: NodePosition,
+  segments: readonly CanvasCableSegment[],
+  options?: {
+    currentPathId?: string;
+    snapThresholdPx?: number;
+    detachThresholdPx?: number;
+  }
+): { pathId: string; positionAlongPath: number; x: number; y: number } | null {
+  const snapThreshold = options?.snapThresholdPx ?? CABLE_LABEL_SNAP_THRESHOLD_PX;
+  const detachThreshold = options?.detachThresholdPx ?? CABLE_LABEL_DETACH_THRESHOLD_PX;
+  let best: { pathId: string; positionAlongPath: number; x: number; y: number; distance: number } | null = null;
+  let currentMatch: { pathId: string; positionAlongPath: number; x: number; y: number; distance: number } | null = null;
+  for (const segment of segments) {
+    const projection = projectPointOntoSegment(point, segment);
+    if (segment.id === options?.currentPathId) {
+      currentMatch = {
+        pathId: segment.id,
+        positionAlongPath: projection.t,
+        x: projection.x,
+        y: projection.y,
+        distance: projection.distance
+      };
+    }
+    if (projection.distance <= snapThreshold && (!best || projection.distance < best.distance)) {
+      best = {
+        pathId: segment.id,
+        positionAlongPath: projection.t,
+        x: projection.x,
+        y: projection.y,
+        distance: projection.distance
+      };
+    }
+  }
+  if (best) {
+    return {
+      pathId: best.pathId,
+      positionAlongPath: best.positionAlongPath,
+      x: best.x,
+      y: best.y
+    };
+  }
+  if (currentMatch && currentMatch.distance <= detachThreshold) {
+    return {
+      pathId: currentMatch.pathId,
+      positionAlongPath: currentMatch.positionAlongPath,
+      x: currentMatch.x,
+      y: currentMatch.y
+    };
+  }
+  return null;
+}
+
+export function cableLabelCanvasPosition(
+  label: Pick<CableLabel, "pathId" | "positionAlongPath" | "location">,
+  segments: readonly CanvasCableSegment[]
+): NodePosition {
+  if (label.pathId) {
+    const segment = segments.find((entry) => entry.id === label.pathId);
+    if (segment) {
+      const rawT = typeof label.positionAlongPath === "number" && Number.isFinite(label.positionAlongPath)
+        ? label.positionAlongPath
+        : 0.5;
+      const t = Math.max(0, Math.min(1, rawT));
+      return {
+        x: segment.x1 + t * (segment.x2 - segment.x1),
+        y: segment.y1 + t * (segment.y2 - segment.y1)
+      };
+    }
+  }
+  return label.location ?? { x: 120, y: 80 };
 }
 
 export type UniqueWireSection = {

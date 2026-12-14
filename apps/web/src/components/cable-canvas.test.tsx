@@ -518,5 +518,13 @@ describe("CableCanvas cable sections", () => {
     // Shortening text back to "A1" resolves to 424120
     fireEvent.change(textarea, { target: { value: "A1" } });
     expect(screen.getByTestId("cable-label-part-number")).toHaveTextContent("Auto P/N: 424120 (Wraptor)");
+
+    // Dragging onto diagonal p2 (from (280, 68) to (480, 188) => ~31 deg) rotates the label to match the cable
+    fireEvent.pointerDown(marker, { clientX: 230, clientY: 68 });
+    fireEvent.pointerMove(window, { clientX: 380, clientY: 128 });
+    fireEvent.pointerUp(window);
+    expect(marker).toHaveAttribute("data-snapped-path", "p2");
+    expect(marker).toHaveAttribute("data-angle-deg", "31");
+    expect(marker.style.transform).toContain("rotate(");
   });
 });

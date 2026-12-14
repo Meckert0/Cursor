@@ -11,6 +11,7 @@ import {
   buildCableBraidCrosses,
   buildCableSleeveOutline,
   bundleDiameterInches,
+  cableLabelCanvasAngle,
   cableLabelCanvasPosition,
   formatBundleDiameterLabel,
   formatCableSectionCanvasLabel,
@@ -925,5 +926,22 @@ describe("cable-canvas-utils", () => {
     expect(
       cableLabelCanvasPosition({ pathId: "p1", positionAlongPath: 0.75, location: { x: 0, y: 0 } }, segments)
     ).toEqual({ x: 250, y: 100 });
+
+    // Angle matches the underlying cable segment and stays right-side-up in (-90, 90]
+    expect(cableLabelCanvasAngle({ pathId: undefined }, segments)).toBe(0);
+    expect(cableLabelCanvasAngle({ pathId: "p1" }, segments)).toBe(0);
+    expect(cableLabelCanvasAngle({ pathId: "p2" }, segments)).toBeCloseTo(90);
+    expect(
+      cableLabelCanvasAngle({ pathId: "diag" }, [{ id: "diag", x1: 0, y1: 0, x2: 100, y2: 100 }])
+    ).toBeCloseTo(45);
+    expect(
+      cableLabelCanvasAngle({ pathId: "rev" }, [{ id: "rev", x1: 100, y1: 100, x2: 0, y2: 0 }])
+    ).toBeCloseTo(45);
+    expect(
+      cableLabelCanvasAngle({ pathId: "upRight" }, [{ id: "upRight", x1: 0, y1: 100, x2: 100, y2: 0 }])
+    ).toBeCloseTo(-45);
+    expect(
+      cableLabelCanvasAngle({ pathId: "up" }, [{ id: "up", x1: 50, y1: 200, x2: 50, y2: 0 }])
+    ).toBeCloseTo(90);
   });
 });

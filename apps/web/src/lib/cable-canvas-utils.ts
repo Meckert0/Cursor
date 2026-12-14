@@ -573,6 +573,36 @@ export function cableLabelCanvasPosition(
   return label.location ?? { x: 120, y: 80 };
 }
 
+/**
+ * Returns the CSS rotation angle (in degrees, normalized into (-90, 90] so
+ * text always stays right-side-up) matching the cable leg beneath `label`.
+ * Unsnapped labels stay horizontal (`0`).
+ */
+export function cableLabelCanvasAngle(
+  label: Pick<CableLabel, "pathId">,
+  segments: readonly CanvasCableSegment[]
+): number {
+  if (!label.pathId) {
+    return 0;
+  }
+  const segment = segments.find((entry) => entry.id === label.pathId);
+  if (!segment) {
+    return 0;
+  }
+  const dx = segment.x2 - segment.x1;
+  const dy = segment.y2 - segment.y1;
+  if (Math.hypot(dx, dy) <= 1e-6) {
+    return 0;
+  }
+  let angle = (Math.atan2(dy, dx) * 180) / Math.PI;
+  if (angle > 90) {
+    angle -= 180;
+  } else if (angle <= -90) {
+    angle += 180;
+  }
+  return Math.abs(angle) < 1e-9 ? 0 : angle;
+}
+
 export type UniqueWireSection = {
   pathId: string;
   wireName: string;

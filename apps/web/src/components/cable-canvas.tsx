@@ -25,6 +25,7 @@ import {
 } from "@/lib/cable-canvas-ids";
 import {
   buildConnectorPinsFromComponent,
+  cableLabelCanvasAngle,
   cableLabelCanvasPosition,
   filterAllowedAccessoryOptionsForModule,
   filterAllowedStrainReliefOptionsForFrame,
@@ -2291,6 +2292,7 @@ export function CableCanvas({
 
         {cableLabels.map((label) => {
           const position = cableLabelCanvasPosition(label, paths);
+          const angleDeg = cableLabelCanvasAngle(label, paths);
           const selection = labelSelectionById.get(label.id);
           const resolvedPartNumber = selection?.selected?.partNumber ?? label.labelPartNumber;
           const resolvedStyle = selection?.selected?.labelStyle ?? label.labelStyle;
@@ -2307,6 +2309,7 @@ export function CableCanvas({
               data-testid={`cable-marker-${label.id}`}
               data-snapped-path={label.pathId ?? ""}
               data-part-number={resolvedPartNumber ?? ""}
+              data-angle-deg={String(Math.round(angleDeg * 10) / 10)}
               aria-label={
                 resolvedPartNumber
                   ? `Cable label ${resolvedPartNumber}${label.text ? `: ${label.text}` : ""}`
@@ -2315,7 +2318,11 @@ export function CableCanvas({
               className={`${styles.cableMarkerTag}${
                 !isSnapped ? ` ${styles.cableMarkerTagUnsnapped}` : ""
               }${isSelected ? ` ${styles.cableMarkerTagSelected}` : ""}`}
-              style={{ left: `${position.x}px`, top: `${position.y}px` }}
+              style={{
+                left: `${position.x}px`,
+                top: `${position.y}px`,
+                transform: `translate(-50%, -50%) rotate(${angleDeg}deg)`
+              }}
               onPointerDown={(event) => {
                 if (readOnly) {
                   return;

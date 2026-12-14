@@ -61,6 +61,7 @@ const PART_COLUMNS = `id, category, family, part_number, description, is_active,
               part_type, side, notes, electrical_mode, extra_attributes`;
 
 const SLEEVE_RANGE_MINIMUMS_KEY = "_cdtSleeveRangeMinimums";
+const LABEL_ZERO_FIT_MIN_KEY = "_cdtLabelFitDiameterMinZero";
 
 const EMPTY_SNAPSHOT: DesignSnapshot = {
   connectors: [],
@@ -584,6 +585,8 @@ function publicPartExtraAttributes(row: PartRow): Record<string, unknown> {
   const attributes = { ...asRecord(row.extra_attributes) };
   if (row.category === "sleeve-tube-braid") {
     delete attributes[SLEEVE_RANGE_MINIMUMS_KEY];
+  } else if (row.category === "label") {
+    delete attributes[LABEL_ZERO_FIT_MIN_KEY];
   }
   return attributes;
 }
@@ -614,6 +617,18 @@ function storedPartExtraAttributes(
   extraAttributes: Record<string, unknown>,
   attributes: CategoryAttributesMap[LibraryCategory]
 ): Record<string, unknown> {
+  if (category === "label") {
+    const label = attributes as LabelAttributes;
+    const next = { ...extraAttributes };
+    // Existing databases before migration 033 enforce fit_diameter_min_in > 0;
+    // mirror 0 in extra_attributes so 0-min labels work without requiring DDL first.
+    if (label.fitDiameterMinIn === 0) {
+      next[LABEL_ZERO_FIT_MIN_KEY] = true;
+    } else {
+      delete next[LABEL_ZERO_FIT_MIN_KEY];
+    }
+    return next;
+  }
   if (category !== "sleeve-tube-braid") {
     return extraAttributes;
   }
@@ -770,11 +785,12 @@ function mapWireAttributes(row: WireExtRow | undefined): WireAttributes {
   });
 }
 
-function mapLabelAttributes(row: LabelExtRow | undefined): LabelAttributes {
+function mapLabelAttributes(row: LabelExtRow | undefined, extraAttributes: unknown): LabelAttributes {
   const base = emptyAttributesForCategory("label") as LabelAttributes;
   if (!row) {
     return base;
   }
+  const hasZeroMinFallback = asRecord(extraAttributes)[LABEL_ZERO_FIT_MIN_KEY] === true;
   return {
     ...base,
     series: optionalString(row.series),
@@ -784,7 +800,7 @@ function mapLabelAttributes(row: LabelExtRow | undefined): LabelAttributes {
     diaIn: optionalNumber(row.dia_in),
     labelStyle: optionalString(row.label_style),
     material: optionalString(row.material),
-    fitDiameterMinIn: optionalNumber(row.fit_diameter_min_in),
+    fitDiameterMinIn: optionalNumber(row.fit_diameter_min_in) ?? (hasZeroMinFallback ? 0 : undefined),
     fitDiameterMaxIn: optionalNumber(row.fit_diameter_max_in),
     printableWidthIn: optionalNumber(row.printable_width_in),
     printableHeightIn: optionalNumber(row.printable_height_in),
@@ -905,7 +921,7 @@ function attributesForPart(
     case "wire":
       return mapWireAttributes(extensions.wires.get(row.id));
     case "label":
-      return mapLabelAttributes(extensions.labels.get(row.id));
+      return mapLabelAttributes(extensions.labels.get(row.id), row.extra_attributes);
     case "sleeve-tube-braid":
       return mapSleeveTubeBraidAttributes(
         extensions.sleeveTubeBraids.get(row.id), extensions.sleeveSizeRanges.get(row.id) ?? [], row.extra_attributes
@@ -1317,10 +1333,40 @@ export class PostgresStore implements Store {
              dia_in = EXCLUDED.dia_in`,
           [partId, attrs.series ?? null, attrs.awgMin ?? null, attrs.awgMax ?? null, attrs.lengthIn ?? null, attrs.diaIn ?? null]
         );
-        await client.query(
-          `UPDATE labels SET label_style = $2, material = $3, fit_diameter_min_in = $4, fit_diameter_max_in = $5, printable_width_in = $6, printable_height_in = $7, max_characters_per_line = $8, max_lines = $9, print_profile = $10, text_allowance_notes = $11 WHERE part_id = $1`,
-          [partId, attrs.labelStyle ?? null, attrs.material ?? null, attrs.fitDiameterMinIn ?? null, attrs.fitDiameterMaxIn ?? null, attrs.printableWidthIn ?? null, attrs.printableHeightIn ?? null, attrs.maxCharactersPerLine ?? null, attrs.maxLines ?? null, attrs.printProfile ?? null, attrs.textAllowanceNotes ?? null]
-        );
+        const updateLabelCatalogColumns = (fitDiameterMinIn: number | null) =>
+          client.query(
+            `UPDATE labels SET label_style = $2, material = $3, fit_diameter_min_in = $4, fit_diameter_max_in = $5, printable_width_in = $6, printable_height_in = $7, max_characters_per_line = $8, max_lines = $9, print_profile = $10, text_allowance_notes = $11 WHERE part_id = $1`,
+            [
+              partId,
+              attrs.labelStyle ?? null,
+              attrs.material ?? null,
+              fitDiameterMinIn,
+              attrs.fitDiameterMaxIn ?? null,
+              attrs.printableWidthIn ?? null,
+              attrs.printableHeightIn ?? null,
+              attrs.maxCharactersPerLine ?? null,
+              attrs.maxLines ?? null,
+              attrs.printProfile ?? null,
+              attrs.textAllowanceNotes ?? null
+            ]
+          );
+        if (attrs.fitDiameterMinIn === 0) {
+          await client.query("SAVEPOINT cdt_label_fit_min_zero");
+          try {
+            await updateLabelCatalogColumns(0);
+            await client.query("RELEASE SAVEPOINT cdt_label_fit_min_zero");
+          } catch (error) {
+            if (error && typeof error === "object" && "code" in error && error.code === "23514") {
+              await client.query("ROLLBACK TO SAVEPOINT cdt_label_fit_min_zero");
+              await client.query("RELEASE SAVEPOINT cdt_label_fit_min_zero");
+              await updateLabelCatalogColumns(null);
+            } else {
+              throw error;
+            }
+          }
+        } else {
+          await updateLabelCatalogColumns(attrs.fitDiameterMinIn ?? null);
+        }
         return;
       }
       case "sleeve-tube-braid": {
@@ -2819,9 +2865,10 @@ export class PostgresStore implements Store {
         ...existingPart.attributes,
         ...input.attributes
       } as CategoryAttributesMap[LibraryCategory]);
-      const nextExtraAttributes = existing.category === "sleeve-tube-braid" || input.extraAttributes !== undefined
-        ? storedPartExtraAttributes(existing.category, input.extraAttributes ?? publicPartExtraAttributes(existing), mergedAttributes)
-        : undefined;
+      const nextExtraAttributes =
+        existing.category === "sleeve-tube-braid" || existing.category === "label" || input.extraAttributes !== undefined
+          ? storedPartExtraAttributes(existing.category, input.extraAttributes ?? publicPartExtraAttributes(existing), mergedAttributes)
+          : undefined;
 
       const result = await client.query<PartRow>(
         `UPDATE parts

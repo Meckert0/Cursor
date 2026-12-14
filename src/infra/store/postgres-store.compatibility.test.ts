@@ -4,7 +4,8 @@ import test from "node:test";
 import { PGlite } from "@electric-sql/pglite";
 import type { Pool } from "pg";
 import { buildSleeveDiameterCatalog, ensureSleeveDiameterCatalog } from "../../domain/sleeve-diameter-catalog.js";
-import { isSleeveTubeBraidPart } from "../../domain/library.js";
+import { ensureCableLabelCatalog } from "../../domain/label-catalog.js";
+import { isLabelPart, isSleeveTubeBraidPart } from "../../domain/library.js";
 import { PostgresStore } from "./postgres-store.js";
 import { PostgresAuthStore } from "../auth/postgres-auth-store.js";
 import { MemoryLockManager } from "../locks/memory-lock-manager.js";
@@ -26,12 +27,13 @@ test("PostgreSQL media rejects bundled relative URLs before opening a database c
   assert.equal(accessed, false);
 });
 
-async function database(applyBoundaryMigration: boolean) {
+async function database(applyBoundaryMigration: boolean, applyLabelZeroMinMigration = applyBoundaryMigration) {
   const db = new PGlite();
   const directory = new URL("../../../db/migrations/", import.meta.url);
   const migrations = (await readdir(directory)).filter((name) => name.endsWith(".sql")).sort();
   for (const name of migrations) {
     if (!applyBoundaryMigration && name.startsWith("031_")) continue;
+    if (!applyLabelZeroMinMigration && name.startsWith("033_")) continue;
     await db.exec(await readFile(new URL(name, directory), "utf8"));
   }
   const query = async (sql: string, values?: unknown[]) => {
@@ -49,6 +51,26 @@ for (const migrated of [false, true]) {
       assert.equal((await ensureWireDiameterCatalog(store)).inserted, 47);
       assert.deepEqual(await ensureSleeveDiameterCatalog(store), { inserted: 7, updated: 0, skipped: 0 });
       assert.deepEqual(await ensureSleeveDiameterCatalog(store), { inserted: 0, updated: 0, skipped: 7 });
+      assert.deepEqual(await ensureCableLabelCatalog(store), { inserted: 9, updated: 0, skipped: 0 });
+      assert.deepEqual(await ensureCableLabelCatalog(store), { inserted: 0, updated: 0, skipped: 9 });
+      const labels = (await store.listLibraryComponents({
+        requestingUserId: "viewer", canViewAllUnreviewed: false, canViewInactive: false
+      })).filter(isLabelPart);
+      assert.equal(labels.length, 9);
+      const wrapLabel = labels.find((part) => part.partNumber === "271859")!;
+      assert.equal(wrapLabel.attributes.fitDiameterMinIn, 0);
+      assert.equal(wrapLabel.attributes.fitDiameterMaxIn, 0.16);
+      assert.deepEqual(wrapLabel.extraAttributes ?? {}, {});
+      const updatedLabel = await store.updateLibraryComponent({
+        componentId: wrapLabel.id,
+        attributes: { fitDiameterMinIn: 0, maxLines: 4 },
+        extraAttributes: { shopBin: "L-1" },
+        editedByUserId: "editor"
+      });
+      assert.ok(updatedLabel && isLabelPart(updatedLabel));
+      assert.equal(updatedLabel.attributes.fitDiameterMinIn, 0);
+      assert.equal(updatedLabel.attributes.maxLines, 4);
+      assert.deepEqual(updatedLabel.extraAttributes, { shopBin: "L-1" });
       const parts = (await store.listLibraryComponents({
         requestingUserId: "viewer", canViewAllUnreviewed: false, canViewInactive: false
       })).filter(isSleeveTubeBraidPart);

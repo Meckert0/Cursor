@@ -3,7 +3,11 @@ import { isSleeveTubeBraidPart, isWirePart } from "./library.js";
 import { selectCableLabelForBundle } from "./cable-label-selection.js";
 import { isFrameHousingConnector, isSlotPopulated, slotModuleName } from "./connector-frames.js";
 import { isCableSectionPath, isWireRunPath, pinMappedPathIds } from "./path-roles.js";
-import { calculateHarnessShrinkTubing, computeCableSectionBundleDiameters } from "./tubing-rules.js";
+import {
+  calculateHarnessShrinkTubing,
+  computeCableSectionBundleDiameters,
+  selectSleeveTubeBraidForBundleDiameter
+} from "./tubing-rules.js";
 import type { DesignSnapshot, Revision } from "./types.js";
 
 export type BomResolution = "resolved" | "not_found" | "inactive" | "unreviewed";
@@ -843,12 +847,19 @@ export function buildBom(revision: Revision, lookup: LibraryLookup): BomResult {
       sleeveCatalog: sleeves,
       endpointCatalog
     });
-    const emitShrinkTubingLine = (entry: {
-      lengthIn: number;
+    const emitCoveringMaterialLine = (entry: {
+      family: "expandable_sleeving" | "wire_braid" | "shrink_tubing";
+      label: string;
+      quantity: number;
+      unit: BomUnit;
       bundleDiameterIn: number | null;
       part: { id: string; partNumber: string } | null;
       designRef: string;
+      extraNote?: string;
     }) => {
+      if (entry.quantity <= 0) {
+        return;
+      }
       const component = entry.part
         ? resolveComponent(lookup, {
             libraryComponentId: entry.part.id,
@@ -862,40 +873,84 @@ export function buildBom(revision: Revision, lookup: LibraryLookup): BomResult {
           partNumber: component.partNumber,
           description: component.description,
           family: component.family,
-          quantity: entry.lengthIn,
-          unit: "in",
+          quantity: entry.quantity,
+          unit: entry.unit,
           resolution: resolutionFor(component),
           libraryComponentId: component.id,
-          designRef: entry.designRef
+          designRef: entry.designRef,
+          notes: entry.extraNote
         });
       } else {
+        const reasonNote =
+          entry.bundleDiameterIn === null
+            ? `Bundle diameter unavailable; unable to select ${entry.label.toLowerCase()} part number`
+            : `No ${entry.family} library part matches this bundle diameter`;
         upsertAggregate(aggregates, {
           category: "sleeving",
-          partNumber: "shrink_tubing",
-          description: "Shrink tubing",
-          family: "shrink_tubing",
-          quantity: entry.lengthIn,
-          unit: "in",
+          partNumber: entry.family,
+          description: entry.label,
+          family: entry.family,
+          quantity: entry.quantity,
+          unit: entry.unit,
           resolution: "not_found",
           designRef: entry.designRef,
-          notes:
-            entry.bundleDiameterIn === null
-              ? "Bundle diameter unavailable; unable to select shrink tubing part number"
-              : "No shrink_tubing library part matches this bundle diameter"
+          notes: [entry.extraNote, reasonNote].filter(Boolean).join(". ")
         });
       }
     };
+
+    for (const path of cablePaths) {
+      const sleeving = path.sleeving ?? "none";
+      if (sleeving === "none") {
+        continue;
+      }
+      const sectionName = path.wireName?.trim() || path.id;
+      const bundleDiameterIn = bundleDiameters.get(path.id) ?? null;
+      const hasExplicitLength = typeof path.length === "number" && Number.isFinite(path.length);
+      if (hasExplicitLength && path.length! <= 0) {
+        continue;
+      }
+      const quantity = hasExplicitLength ? path.length! : 1;
+      const unit: BomUnit = hasExplicitLength ? "in" : "ea";
+      const extraNote = hasExplicitLength ? undefined : "Section length missing; counted as 1 ea";
+      const layers: Array<{ family: "expandable_sleeving" | "wire_braid"; label: string }> = [
+        { family: "expandable_sleeving", label: "Expandable sleeving" }
+      ];
+      if (sleeving === "wire_braid_under_expandable_sleeving") {
+        layers.push({ family: "wire_braid", label: "Wire braid" });
+      }
+      for (const layer of layers) {
+        const selected = selectSleeveTubeBraidForBundleDiameter(layer.family, bundleDiameterIn, sleeves);
+        emitCoveringMaterialLine({
+          family: layer.family,
+          label: layer.label,
+          quantity,
+          unit,
+          bundleDiameterIn,
+          part: selected,
+          designRef: `section:${sectionName}`,
+          extraNote
+        });
+      }
+    }
+
     for (const sectionTubing of tubingPlan.bySection.values()) {
-      emitShrinkTubingLine({
-        lengthIn: sectionTubing.lengthIn,
+      emitCoveringMaterialLine({
+        family: "shrink_tubing",
+        label: "Shrink tubing",
+        quantity: sectionTubing.lengthIn,
+        unit: "in",
         bundleDiameterIn: sectionTubing.bundleDiameterIn,
         part: sectionTubing.part,
         designRef: `section:${sectionTubing.wireName}`
       });
     }
     for (const junctionTubing of tubingPlan.junctions) {
-      emitShrinkTubingLine({
-        lengthIn: junctionTubing.lengthIn,
+      emitCoveringMaterialLine({
+        family: "shrink_tubing",
+        label: "Shrink tubing",
+        quantity: junctionTubing.lengthIn,
+        unit: "in",
         bundleDiameterIn: junctionTubing.bundleDiameterIn,
         part: junctionTubing.part,
         designRef: `junction:${junctionTubing.label}`

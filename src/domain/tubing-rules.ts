@@ -342,6 +342,33 @@ function pickBestShrinkTubing(
 }
 
 /**
+ * Selects the tightest `sleeve-tube-braid` catalog part matching `family`
+ * whose diameter range covers `bundleDiameterIn`. Active parts take precedence
+ * over inactive ones.
+ */
+export function selectSleeveTubeBraidForBundleDiameter(
+  family: string,
+  bundleDiameterIn: number | null,
+  sleeveCatalog: readonly TubingCatalogPart[]
+): SelectedShrinkTubingPart | null {
+  if (!family || family === "none" || bundleDiameterIn === null || !Number.isFinite(bundleDiameterIn) || bundleDiameterIn < 0) {
+    return null;
+  }
+  const normalizedFamily = normalizeFamily(family);
+  const matchingParts = sleeveCatalog.filter(
+    (part) =>
+      part.category === "sleeve-tube-braid" &&
+      !part.isArchived &&
+      normalizeFamily(part.family) === normalizedFamily
+  );
+  const active = matchingParts.filter((part) => part.isActive !== false);
+  return (
+    pickBestShrinkTubing(bundleDiameterIn, active) ??
+    pickBestShrinkTubing(bundleDiameterIn, matchingParts.filter((part) => part.isActive === false))
+  );
+}
+
+/**
  * Selects the tightest shrink tubing catalog part whose diameter range covers
  * `bundleDiameterIn`. Active parts take precedence over inactive ones.
  */
@@ -349,20 +376,7 @@ export function selectShrinkTubingForBundleDiameter(
   bundleDiameterIn: number | null,
   sleeveCatalog: readonly TubingCatalogPart[]
 ): SelectedShrinkTubingPart | null {
-  if (bundleDiameterIn === null || !Number.isFinite(bundleDiameterIn) || bundleDiameterIn < 0) {
-    return null;
-  }
-  const tubingParts = sleeveCatalog.filter(
-    (part) =>
-      part.category === "sleeve-tube-braid" &&
-      !part.isArchived &&
-      normalizeFamily(part.family) === SHRINK_TUBING_FAMILY
-  );
-  const active = tubingParts.filter((part) => part.isActive !== false);
-  return (
-    pickBestShrinkTubing(bundleDiameterIn, active) ??
-    pickBestShrinkTubing(bundleDiameterIn, tubingParts.filter((part) => part.isActive === false))
-  );
+  return selectSleeveTubeBraidForBundleDiameter(SHRINK_TUBING_FAMILY, bundleDiameterIn, sleeveCatalog);
 }
 
 /**

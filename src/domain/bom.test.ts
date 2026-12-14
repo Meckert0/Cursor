@@ -729,8 +729,8 @@ test("buildBom rolls up shrink tubing lengths using default 2 in, 4 in i-Series/
     }
   };
 
-  // Trunk carries two 0.7 in wires -> D = 1.155 * sqrt(0.49 + 0.49) = 1.143 in -> 875001
-  // Each branch carries one 0.7 in wire -> D = 1.155 * 0.7 = 0.8085 in -> 875000
+  // Trunk carries two 0.7 in wires -> D = 1.155 * sqrt(0.49 + 0.49) = 1.143 in -> 875001 / 875011
+  // Each branch carries one 0.7 in wire -> D = 1.155 * 0.7 = 0.8085 in -> 875000 / 875010 / 875012
   const lookup = createLibraryLookup([
     makePart({ id: "frm-icon-ita", category: "frame", family: "iCon", partNumber: "410123101", partType: "ITA", side: "ITA", description: "iCon ITA", attributes: { moduleCapacity: 1, slotIds: ["A"] } }),
     makePart({ id: "mod-icon", category: "module", family: "iCon", partNumber: "510161101", side: "ITA", description: "iCon module", attributes: { pinIds: ["1"] } }),
@@ -738,12 +738,38 @@ test("buildBom rolls up shrink tubing lengths using default 2 in, 4 in i-Series/
     makePart({ id: "frm-g12-ita", category: "frame", family: "G12", partNumber: "G12-ITA", partType: "ITA", side: "ITA", description: "G12 ITA", attributes: { moduleCapacity: 1, slotIds: ["A"] } }),
     makePart({ id: "mod-g", category: "module", family: "G12", partNumber: "G-MOD", side: "ITA", description: "G12 module", attributes: { pinIds: ["1"] } }),
     makePart({ id: "w-heavy", category: "wire", family: "Teflon", partNumber: "W-HEAVY", description: "Heavy wire", attributes: { awg: "2", color: "black", overallDia: 0.7 } }),
+    makePart({ id: "sleeve-sm", category: "sleeve-tube-braid", family: "expandable_sleeving", partNumber: "875010", description: "Expandable sleeving <= 1 in", attributes: { sizeRanges: [{ minDia: 0, maxDia: 1, minInclusive: true }] } }),
+    makePart({ id: "sleeve-lg", category: "sleeve-tube-braid", family: "expandable_sleeving", partNumber: "875011", description: "Expandable sleeving > 1 and <= 2 in", attributes: { sizeRanges: [{ minDia: 1, maxDia: 2, minInclusive: false }] } }),
+    makePart({ id: "braid-sm", category: "sleeve-tube-braid", family: "wire_braid", partNumber: "875012", description: "Wire braid <= 1 in", attributes: { sizeRanges: [{ minDia: 0, maxDia: 1, minInclusive: true }] } }),
     makePart({ id: "tube-sm", category: "sleeve-tube-braid", family: "shrink_tubing", partNumber: "875000", description: "Shrink tubing <= 1 in", attributes: { sizeRanges: [{ minDia: 0, maxDia: 1, minInclusive: true }] } }),
     makePart({ id: "tube-lg", category: "sleeve-tube-braid", family: "shrink_tubing", partNumber: "875001", description: "Shrink tubing > 1 and <= 2 in", attributes: { sizeRanges: [{ minDia: 1, maxDia: 2, minInclusive: false }] } })
   ]);
 
   const bom = buildBom(revision, lookup);
   assert.equal(bom.summary.unresolved, 0);
+
+  // Expandable sleeving: 18 in of 875011 on trunk (section1); 10 + 10 = 20 in of 875010 on branches (section2, section3)
+  const largeSleeving = bom.lines.find((line) => line.category === "sleeve-tube-braid" && line.partNumber === "875011");
+  assert.ok(largeSleeving);
+  assert.equal(largeSleeving.quantity, 18);
+  assert.equal(largeSleeving.unit, "in");
+  assert.equal(largeSleeving.resolution, "resolved");
+  assert.deepEqual(largeSleeving.designRefs, ["section:section1"]);
+
+  const smallSleeving = bom.lines.find((line) => line.category === "sleeve-tube-braid" && line.partNumber === "875010");
+  assert.ok(smallSleeving);
+  assert.equal(smallSleeving.quantity, 20);
+  assert.equal(smallSleeving.unit, "in");
+  assert.equal(smallSleeving.resolution, "resolved");
+  assert.deepEqual(smallSleeving.designRefs, ["section:section2", "section:section3"]);
+
+  // Wire braid: 10 in of 875012 on section3 (wire_braid_under_expandable_sleeving)
+  const smallBraid = bom.lines.find((line) => line.category === "sleeve-tube-braid" && line.partNumber === "875012");
+  assert.ok(smallBraid);
+  assert.equal(smallBraid.quantity, 10);
+  assert.equal(smallBraid.unit, "in");
+  assert.equal(smallBraid.resolution, "resolved");
+  assert.deepEqual(smallBraid.designRefs, ["section:section3"]);
 
   // 875001: 4 in at J1 (iCon ITA) + 4 in at JX1 (breakout max dia 1.143 in) = 8 in
   const largeTubing = bom.lines.find((line) => line.category === "sleeve-tube-braid" && line.partNumber === "875001");
@@ -762,7 +788,7 @@ test("buildBom rolls up shrink tubing lengths using default 2 in, 4 in i-Series/
   assert.deepEqual(smallTubing.designRefs, ["section:section2", "section:section3"]);
 });
 
-test("buildBom flags shrink tubing as unresolved when wire diameter is unavailable", () => {
+test("buildBom flags sleeving and shrink tubing as unresolved when wire diameter is unavailable", () => {
   const revision: Revision = {
     id: "rev-tubing-unresolved",
     designId: "design-tubing",
@@ -789,9 +815,16 @@ test("buildBom flags shrink tubing as unresolved when wire diameter is unavailab
   const lookup = createLibraryLookup([
     makePart({ id: "mod-1", category: "module", family: "DSUB", partNumber: "DB25", description: "D-Sub", attributes: { pinIds: ["1"] } }),
     makePart({ id: "w-nodia", category: "wire", family: "Teflon", partNumber: "NO-DIA", description: "Wire without dia", attributes: { awg: "22", color: "white" } }),
+    makePart({ id: "sleeve-sm", category: "sleeve-tube-braid", family: "expandable_sleeving", partNumber: "875010", description: "Expandable sleeving <= 1 in", attributes: { sizeRanges: [{ minDia: 0, maxDia: 1, minInclusive: true }] } }),
     makePart({ id: "tube-sm", category: "sleeve-tube-braid", family: "shrink_tubing", partNumber: "875000", description: "Shrink tubing <= 1 in", attributes: { sizeRanges: [{ minDia: 0, maxDia: 1, minInclusive: true }] } })
   ]);
   const bom = buildBom(revision, lookup);
+  const sleevingLine = bom.lines.find((line) => line.partNumber === "expandable_sleeving");
+  assert.ok(sleevingLine);
+  assert.equal(sleevingLine.quantity, 12);
+  assert.equal(sleevingLine.unit, "in");
+  assert.equal(sleevingLine.resolution, "not_found");
+  assert.match(sleevingLine.notes ?? "", /diameter unavailable/i);
   const tubingLine = bom.lines.find((line) => line.partNumber === "shrink_tubing");
   assert.ok(tubingLine);
   assert.equal(tubingLine.quantity, 4);

@@ -1,7 +1,12 @@
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import type { BomResponseDto, LibraryComponentDto, RevisionDto } from "@/lib/api";
-import { DetailsBomSection, reconcileBomWithDraftCableLabels, reconcileBomWithShrinkTubing } from "./details-bom-section";
+import {
+  DetailsBomSection,
+  reconcileBomWithCableMaterials,
+  reconcileBomWithDraftCableLabels,
+  reconcileBomWithShrinkTubing
+} from "./details-bom-section";
 import { DetailsPurchasingBom } from "./details-purchasing-bom";
 
 const labelCatalog: LibraryComponentDto[] = [
@@ -136,8 +141,30 @@ describe("DetailsPurchasingBom & DetailsBomSection", () => {
     });
   });
 
-  it("transfers shrink tubing part numbers into the Full BOM including unsaved canvas drafts without duplicating server rows", () => {
+  it("transfers sleeving, wire braid, and shrink tubing part numbers into the Full BOM including unsaved canvas drafts without duplicating server rows", () => {
     const sleeveCatalog: LibraryComponentDto[] = [
+      {
+        id: "prt-sleeve-tube-braid-875011",
+        category: "sleeve-tube-braid",
+        family: "expandable_sleeving",
+        partNumber: "875011",
+        description: "Expandable sleeving, > 1 and <= 2 in",
+        isActive: true,
+        isReviewed: true,
+        stockStatus: "unknown",
+        attributes: { sizeRanges: [{ minDia: 1, maxDia: 2, minInclusive: false }] }
+      },
+      {
+        id: "prt-sleeve-tube-braid-875013",
+        category: "sleeve-tube-braid",
+        family: "wire_braid",
+        partNumber: "875013",
+        description: "Wire braid, > 1 and <= 2 in",
+        isActive: true,
+        isReviewed: true,
+        stockStatus: "unknown",
+        attributes: { sizeRanges: [{ minDia: 1, maxDia: 2, minInclusive: false }] }
+      },
       {
         id: "prt-sleeve-tube-braid-875000",
         category: "sleeve-tube-braid",
@@ -204,10 +231,18 @@ describe("DetailsPurchasingBom & DetailsBomSection", () => {
     const draftSource: RevisionDto["snapshot"] = {
       ...serverSnapshot,
       paths: [
-        { id: "p1", wireName: "section1", fromConnectorId: "c1", toConnectorId: "c2", pathType: "cable", length: 12, sleeving: "expandable_sleeving" }
+        {
+          id: "p1",
+          wireName: "section1",
+          fromConnectorId: "c1",
+          toConnectorId: "c2",
+          pathType: "cable",
+          length: 12,
+          sleeving: "wire_braid_under_expandable_sleeving"
+        }
       ]
     };
-    const serverBomWithoutTubing: BomResponseDto = {
+    const serverBomWithoutMaterials: BomResponseDto = {
       revisionId: "rev-tubing-bom",
       libraryVersion: "lib-v1",
       lines: [
@@ -224,16 +259,30 @@ describe("DetailsPurchasingBom & DetailsBomSection", () => {
       summary: { totalLines: 1, resolved: 1, unresolved: 0 }
     };
 
-    // 1.0 in wire -> bundle dia 1.155 in -> 875001; iCon ITA (4 in) + vendor connector (2 in) = 6 in.
-    const reconciled = reconcileBomWithShrinkTubing({
-      bom: serverBomWithoutTubing,
+    // 1.0 in wire -> bundle dia 1.155 in -> expandable sleeving 875011 (12 in), wire braid 875013 (12 in), shrink tubing 875001 (6 in).
+    const reconciled = reconcileBomWithCableMaterials({
+      bom: serverBomWithoutMaterials,
       serverSnapshot,
       source: draftSource,
       connectorCatalog: [itaFrame],
       wireCatalog,
       sleeveCatalog
     });
-    expect(reconciled.summary).toEqual({ totalLines: 2, resolved: 2, unresolved: 0 });
+    expect(reconciled.summary).toEqual({ totalLines: 4, resolved: 4, unresolved: 0 });
+    expect(reconciled.lines.find((line) => line.category === "sleeve-tube-braid" && line.partNumber === "875011")).toMatchObject({
+      quantity: 12,
+      unit: "in",
+      resolution: "resolved",
+      libraryComponentId: "prt-sleeve-tube-braid-875011",
+      designRefs: ["section:section1"]
+    });
+    expect(reconciled.lines.find((line) => line.category === "sleeve-tube-braid" && line.partNumber === "875013")).toMatchObject({
+      quantity: 12,
+      unit: "in",
+      resolution: "resolved",
+      libraryComponentId: "prt-sleeve-tube-braid-875013",
+      designRefs: ["section:section1"]
+    });
     expect(reconciled.lines.find((line) => line.category === "sleeve-tube-braid" && line.partNumber === "875001")).toMatchObject({
       quantity: 6,
       unit: "in",
@@ -242,7 +291,7 @@ describe("DetailsPurchasingBom & DetailsBomSection", () => {
       designRefs: ["section:section1"]
     });
 
-    // Reconciling a BOM that already contains the server tubing row does not duplicate it.
+    // Reconciling a BOM that already contains the server covering rows does not duplicate them.
     const idempotent = reconcileBomWithShrinkTubing({
       bom: reconciled,
       serverSnapshot,
@@ -251,10 +300,14 @@ describe("DetailsPurchasingBom & DetailsBomSection", () => {
       wireCatalog,
       sleeveCatalog
     });
+    expect(idempotent.lines.filter((line) => line.partNumber === "875011")).toHaveLength(1);
+    expect(idempotent.lines.filter((line) => line.partNumber === "875013")).toHaveLength(1);
     expect(idempotent.lines.filter((line) => line.partNumber === "875001")).toHaveLength(1);
+    expect(idempotent.lines.find((line) => line.partNumber === "875011")?.quantity).toBe(12);
+    expect(idempotent.lines.find((line) => line.partNumber === "875013")?.quantity).toBe(12);
     expect(idempotent.lines.find((line) => line.partNumber === "875001")?.quantity).toBe(6);
 
-    // Dirty localStorage canvas draft renders the shrink tubing row in DetailsBomSection.
+    // Dirty localStorage canvas draft renders sleeving, wire braid, and shrink tubing rows in DetailsBomSection.
     window.localStorage.setItem(
       "cable-canvas-draft:rev-tubing-bom",
       JSON.stringify({
@@ -271,7 +324,7 @@ describe("DetailsPurchasingBom & DetailsBomSection", () => {
         <DetailsBomSection
           revisionId="rev-tubing-bom"
           snapshot={serverSnapshot}
-          bom={serverBomWithoutTubing}
+          bom={serverBomWithoutMaterials}
           connectorCatalog={[itaFrame]}
           wireCatalog={wireCatalog}
           sleeveCatalog={sleeveCatalog}
@@ -280,6 +333,8 @@ describe("DetailsPurchasingBom & DetailsBomSection", () => {
         />
       );
       const table = screen.getByTestId("details-bom-table");
+      expect(table).toHaveTextContent("875011");
+      expect(table).toHaveTextContent("875013");
       expect(table).toHaveTextContent("875001");
       expect(table).toHaveTextContent("sleeve-tube-braid");
       expect(table).toHaveTextContent("section:section1");

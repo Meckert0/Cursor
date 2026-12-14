@@ -155,6 +155,8 @@ export function DetailsSummary({
         snapshot={snapshot}
         connectors={connectors}
         connectorCatalog={connectorCatalog}
+        backshellCatalog={backshellCatalog}
+        strainReliefCatalog={strainReliefCatalog}
         contactCatalog={contactCatalog}
         moduleContactCompat={moduleContactCompat}
         contactRelationships={contactRelationships}

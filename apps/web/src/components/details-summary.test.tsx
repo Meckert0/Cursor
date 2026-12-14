@@ -151,7 +151,7 @@ describe("DetailsSummary", () => {
     );
 
     const modules = screen.getAllByRole("article");
-    expect(modules.map((module) => module.getAttribute("aria-label"))).toEqual(["Module J1", "Module J2"]);
+    expect(modules.map((module) => module.getAttribute("aria-label"))).toEqual(["Module J1", "Frame J2", "Module J2"]);
     const j1 = within(modules[0]);
     expect(j1.getByText("510103")).toBeInTheDocument();
     expect(j1.getByText("Signal module")).toBeInTheDocument();
@@ -159,7 +159,11 @@ describe("DetailsSummary", () => {
     expect(j1.getByText("BS 410120")).toBeInTheDocument();
     expect(j1.getByText("SR-1")).toBeInTheDocument();
     expect(j1.queryByText(/ITA-2/)).not.toBeInTheDocument();
-    const j2a = within(modules[1]);
+    const j2Frame = within(modules[1]);
+    expect(j2Frame.getByText("ITA-2")).toBeInTheDocument();
+    expect(j2Frame.getByText("Frame")).toBeInTheDocument();
+    expect(j2Frame.queryByText("No compatible contacts.")).not.toBeInTheDocument();
+    const j2a = within(modules[2]);
     expect(j2a.getByText("MOD-A")).toBeInTheDocument();
     expect(j2a.getByText("16 TP ITA, 19 MC ITA")).toBeInTheDocument();
     expect(j2a.getByText("BS-9")).toBeInTheDocument();

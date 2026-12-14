@@ -40,20 +40,44 @@ export default async function HarnessWirelistPage({
   const { harnessId } = await params;
   const harness = await getHarness(harnessId);
   const revision = await getRevision(harness.currentRevisionId);
-  const wireCatalog = await listLibraryComponents({
-    category: "wire",
-    isActive: true
-  });
-  const connectorCatalog = await listLibraryComponents({
-    category: "module",
-    isActive: true
-  });
-  const contactCatalog = await listLibraryComponents({
-    category: "contact",
-    isActive: true
-  });
-  const moduleContactCompat = await listModuleContactCompat();
-  const contactRelationships = await listPartRelationships({ relationshipType: "CONTACT_ALLOWED" });
+  const [
+    wireCatalog,
+    moduleCatalog,
+    frameCatalog,
+    backshellCatalog,
+    strainReliefCatalog,
+    contactCatalog,
+    moduleContactCompat,
+    contactRelationships
+  ] = await Promise.all([
+    listLibraryComponents({
+      category: "wire",
+      isActive: true
+    }),
+    listLibraryComponents({
+      category: "module",
+      isActive: true
+    }),
+    listLibraryComponents({
+      category: "frame",
+      isActive: true
+    }),
+    listLibraryComponents({
+      category: "backshell",
+      isActive: true
+    }),
+    listLibraryComponents({
+      category: "strain-relief",
+      isActive: true
+    }),
+    listLibraryComponents({
+      category: "contact",
+      isActive: true
+    }),
+    listModuleContactCompat(),
+    listPartRelationships({ relationshipType: "CONTACT_ALLOWED" })
+  ]);
+  const connectorCatalog = [...moduleCatalog, ...frameCatalog];
 
   async function importWirelistAction(formData: FormData) {
     "use server";
@@ -207,6 +231,8 @@ export default async function HarnessWirelistPage({
           revisionId={revision.id}
           snapshot={revision.snapshot}
           connectorCatalog={connectorCatalog}
+          backshellCatalog={backshellCatalog}
+          strainReliefCatalog={strainReliefCatalog}
           contactCatalog={contactCatalog}
           moduleContactCompat={moduleContactCompat}
           contactRelationships={contactRelationships}

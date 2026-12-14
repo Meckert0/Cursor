@@ -177,7 +177,7 @@ describe("connector contact groups", () => {
     ]);
   });
 
-  it("lists every canvas module sorted by designator with its connector info", () => {
+  it("lists every canvas frame and module sorted by designator with its connector info", () => {
     const connectors: RevisionDto["snapshot"]["connectors"] = [
       {
         id: "c10",
@@ -194,6 +194,7 @@ describe("connector contact groups", () => {
         id: "c2",
         reference: "J2",
         partNumber: "ITA-2",
+        strainReliefPartNumber: "310113456",
         pins: [],
         slots: [
           {
@@ -207,6 +208,7 @@ describe("connector contact groups", () => {
             partNumber: "MOD-A",
             libraryComponentId: "mod-a",
             backshellPartNumber: "BS-9",
+            strainReliefPartNumber: "SR-SLOT-A",
             pins: [{ id: "1", number: "1" }]
           }
         ]
@@ -226,12 +228,33 @@ describe("connector contact groups", () => {
         { id: "mod-510", partNumber: "510103", side: "ITA", description: "Signal and power" }
       ),
       module({ pinCount: 2, contactFamily1: "MC" }, { id: "mod-a", partNumber: "MOD-A", side: "RECEIVER", description: "Coax pair" }),
-      module({ pinCount: 4, contactFamily1: "TP" }, { id: "mod-b", partNumber: "MOD-B", description: "Only module" })
+      module({ pinCount: 4, contactFamily1: "TP" }, { id: "mod-b", partNumber: "MOD-B", description: "Only module" }),
+      { ...module({}, { id: "frm-2", partNumber: "ITA-2", side: "ITA", description: "2-slot ITA frame" }), category: "frame" as const, partType: "ITA" }
     ];
 
     const entries = buildConnectorModuleEntries({ connectors, connectorCatalog: catalog });
-    expect(entries.map((entry) => entry.designator)).toEqual(["J2A", "J2B", "J3", "J10", "P1"]);
+    expect(entries.map((entry) => `${entry.kind}:${entry.designator}`)).toEqual([
+      "frame:J2",
+      "module:J2A",
+      "module:J2B",
+      "module:J3",
+      "module:J10",
+      "frame:P1",
+      "module:P1"
+    ]);
     expect(entries[0]).toMatchObject({
+      kind: "frame",
+      designator: "J2",
+      partNumber: "ITA-2",
+      description: "2-slot ITA frame",
+      gender: "ITA",
+      contactGroups: [],
+      backshellPartNumber: "",
+      strainReliefPartNumber: "310113456",
+      moduleDefined: true
+    });
+    expect(entries[1]).toMatchObject({
+      kind: "module",
       designator: "J2A",
       partNumber: "MOD-A",
       description: "Coax pair",
@@ -239,12 +262,13 @@ describe("connector contact groups", () => {
       contactGroups: ["2 MC RCV"],
       frame: { reference: "J2", partNumber: "ITA-2", slotId: "A" },
       backshellPartNumber: "BS-9",
-      strainReliefPartNumber: "",
+      strainReliefPartNumber: "SR-SLOT-A",
       moduleDefined: true
     });
-    expect(entries[1]).toMatchObject({ designator: "J2B", partNumber: "", moduleDefined: false, contactGroups: [] });
-    expect(entries[2]).toMatchObject({ designator: "J3", partNumber: "", moduleDefined: false });
-    expect(entries[3]).toMatchObject({
+    expect(entries[2]).toMatchObject({ kind: "module", designator: "J2B", partNumber: "", moduleDefined: false, contactGroups: [] });
+    expect(entries[3]).toMatchObject({ kind: "module", designator: "J3", partNumber: "", moduleDefined: false });
+    expect(entries[4]).toMatchObject({
+      kind: "module",
       designator: "J10",
       partNumber: "510103",
       description: "Signal and power",
@@ -252,11 +276,53 @@ describe("connector contact groups", () => {
       backshellPartNumber: "410120",
       strainReliefPartNumber: "SR-1"
     });
-    expect(entries[3]?.frame).toBeUndefined();
-    expect(entries[4]).toMatchObject({
+    expect(entries[4]?.frame).toBeUndefined();
+    expect(entries[5]).toMatchObject({
+      kind: "frame",
+      designator: "P1",
+      partNumber: "ITA-1"
+    });
+    expect(entries[6]).toMatchObject({
+      kind: "module",
       designator: "P1",
       partNumber: "MOD-B",
       frame: { reference: "P1", partNumber: "ITA-1", slotId: "A" }
+    });
+  });
+
+  it("includes empty-slot frames and resolves strain relief/backshell part numbers from catalog ids", () => {
+    const entries = buildConnectorModuleEntries({
+      connectors: [
+        {
+          id: "c1",
+          reference: "J1",
+          libraryComponentId: "frm-1",
+          strainReliefLibraryComponentId: "sr-frame",
+          backshellLibraryComponentId: "bs-frame",
+          pins: [],
+          slots: []
+        }
+      ],
+      connectorCatalog: [
+        { ...module({}, { id: "frm-1", partNumber: "410123101", side: "ITA", description: "iCon ITA frame" }), category: "frame", partType: "ITA" }
+      ],
+      backshellCatalog: [
+        { ...module({}, { id: "bs-frame", partNumber: "BS-410", description: "Frame backshell" }), category: "backshell", partType: undefined }
+      ],
+      strainReliefCatalog: [
+        { ...module({}, { id: "sr-frame", partNumber: "310113456", description: "Cable clamp" }), category: "strain-relief", partType: undefined }
+      ]
+    });
+    expect(entries).toHaveLength(1);
+    expect(entries[0]).toMatchObject({
+      kind: "frame",
+      designator: "J1",
+      partNumber: "410123101",
+      description: "iCon ITA frame",
+      gender: "ITA",
+      backshellPartNumber: "BS-410",
+      strainReliefPartNumber: "310113456",
+      moduleDefined: true
     });
   });
 
@@ -312,13 +378,13 @@ describe("connector contact groups", () => {
         { modulePartId: "mod-1", contactPartId: "contact-CNT-X", status: "forbidden" }
       ]
     });
-    expect(entries[0]?.designator).toBe("J1");
-    expect(entries[0]?.compatibleContacts).toEqual([
+    expect(entries.map((entry) => `${entry.kind}:${entry.designator}`)).toEqual(["frame:J1", "module:J1"]);
+    expect(entries[1]?.compatibleContacts).toEqual([
       { partNumber: "CNT-20", description: "Contact CNT-20", awgRange: "20 AWG", positions: "All", status: "allowed" }
     ]);
   });
 
-  it("names a one-slot frame module after the connector", () => {
+  it("names a one-slot frame module after the connector and lists the frame ahead of it", () => {
     const entries = buildConnectorModuleEntries({
       connectors: [
         {
@@ -332,6 +398,9 @@ describe("connector contact groups", () => {
       ],
       connectorCatalog: []
     });
-    expect(entries[0]?.designator).toBe("J1");
+    expect(entries.map((entry) => ({ kind: entry.kind, designator: entry.designator, partNumber: entry.partNumber }))).toEqual([
+      { kind: "frame", designator: "J1", partNumber: "ITA-1" },
+      { kind: "module", designator: "J1", partNumber: "MOD-A" }
+    ]);
   });
 });

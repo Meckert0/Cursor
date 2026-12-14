@@ -54,6 +54,84 @@ describe("ConnectorModulesSection", () => {
     expect(screen.getByText("No connectors yet.")).toBeInTheDocument();
   });
 
+  it("shows frame housings and their strain reliefs alongside slot modules", () => {
+    const frameCatalog: LibraryComponentDto[] = [
+      {
+        id: "frm-1",
+        category: "frame",
+        family: "iCon",
+        partNumber: "410123101",
+        partType: "ITA",
+        side: "ITA",
+        description: "iCon 2-slot ITA frame",
+        isActive: true,
+        isReviewed: true,
+        stockStatus: "in_stock",
+        createdByUserId: "u1",
+        createdAt: "2026-01-01T00:00:00.000Z",
+        lastEditedByUserId: "u1",
+        lastEditedAt: "2026-01-01T00:00:00.000Z",
+        updatedAt: "2026-01-01T00:00:00.000Z",
+        attributes: { moduleCapacity: 2, slotIds: ["A", "B"] }
+      }
+    ];
+    const frameSnapshot: RevisionDto["snapshot"] = {
+      ...snapshot,
+      connectors: [
+        {
+          id: "c1",
+          reference: "J1",
+          partNumber: "410123101",
+          libraryComponentId: "frm-1",
+          strainReliefPartNumber: "310113456",
+          pins: [],
+          slots: [
+            {
+              slotId: "A",
+              reference: "J1A",
+              partNumber: "MOD-A",
+              backshellPartNumber: "BS-A",
+              strainReliefPartNumber: "SR-A",
+              pins: []
+            },
+            {
+              slotId: "B",
+              reference: "J1B",
+              pins: []
+            }
+          ]
+        }
+      ]
+    };
+
+    render(
+      <ConnectorModulesSection
+        revisionId="rev-frames"
+        snapshot={frameSnapshot}
+        connectorCatalog={frameCatalog}
+      />
+    );
+
+    const articles = screen.getAllByRole("article");
+    expect(articles.map((article) => article.getAttribute("aria-label"))).toEqual([
+      "Frame J1",
+      "Module J1A",
+      "Module J1B"
+    ]);
+    const frame = within(articles[0]);
+    expect(frame.getByText("410123101")).toBeInTheDocument();
+    expect(frame.getByText("Frame")).toBeInTheDocument();
+    expect(frame.getByText("iCon 2-slot ITA frame")).toBeInTheDocument();
+    expect(frame.getByText("ITA")).toBeInTheDocument();
+    expect(frame.getByText("SR 310113456")).toBeInTheDocument();
+    expect(frame.queryByText("No compatible contacts.")).not.toBeInTheDocument();
+
+    const slotA = within(articles[1]);
+    expect(slotA.getByText("MOD-A")).toBeInTheDocument();
+    expect(slotA.getByText("BS-A")).toBeInTheDocument();
+    expect(slotA.getByText("SR-A")).toBeInTheDocument();
+  });
+
   it.each(["details", "canvas", "wirelist"] as const)("shows A1–D40 in the %s details", (view) => {
     const positions = ["A", "B", "C", "D"].flatMap((letter) =>
       Array.from({ length: 40 }, (_, index) => `${letter}${index + 1}`)

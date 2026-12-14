@@ -208,6 +208,7 @@ export type CompatibleContact = {
 
 export type ConnectorModuleEntry = {
   key: string;
+  kind: "frame" | "module";
   designator: string;
   partNumber: string;
   description: string;
@@ -217,7 +218,7 @@ export type ConnectorModuleEntry = {
   frame?: { reference: string; partNumber: string; slotId: string };
   backshellPartNumber: string;
   strainReliefPartNumber: string;
-  /** False when the canvas has no part selected for this module. */
+  /** False when the canvas has no part selected for this frame or module. */
   moduleDefined: boolean;
   /** Full module layout, used to keep omitted positions visible as gaps in ranges. */
   pinPositions: string[];
@@ -476,19 +477,38 @@ function compatibleContactsForModule(
 }
 
 /**
- * Every canvas module as its own entry, sorted by designator. A frame contributes one
- * entry per slot; a plain connector is its own module.
+ * Every canvas frame housing and module as its own entry, sorted by designator
+ * (with a frame housing listed ahead of its slot modules).
  */
 export function buildConnectorModuleEntries(input: {
   connectors: SnapshotConnector[];
   connectorCatalog: LibraryComponentDto[];
+  backshellCatalog?: LibraryComponentDto[];
+  strainReliefCatalog?: LibraryComponentDto[];
   contactCatalog?: LibraryComponentDto[];
   moduleContactCompat?: ContactCompatRow[];
   contactRelationships?: ContactRelationshipRow[];
 }): ConnectorModuleEntry[] {
+  const backshellCatalog = input.backshellCatalog ?? [];
+  const strainReliefCatalog = input.strainReliefCatalog ?? [];
   const contactCatalog = input.contactCatalog ?? [];
   const moduleContactCompat = input.moduleContactCompat ?? [];
   const contactRelationships = input.contactRelationships ?? [];
+
+  const resolveAccessoryPartNumber = (
+    partNumber: string | undefined,
+    libraryComponentId: string | undefined,
+    catalog: LibraryComponentDto[]
+  ): string => {
+    const trimmed = partNumber?.trim() ?? "";
+    if (trimmed) {
+      return trimmed;
+    }
+    if (!libraryComponentId) {
+      return "";
+    }
+    return findCatalogComponent(catalog, { libraryComponentId })?.partNumber?.trim() ?? "";
+  };
 
   const entry = (module: {
     key: string;
@@ -498,7 +518,9 @@ export function buildConnectorModuleEntries(input: {
     pins: Array<{ id: string; number: string }>;
     simInserts?: SimInsertAssignment[];
     backshellPartNumber?: string;
+    backshellLibraryComponentId?: string;
     strainReliefPartNumber?: string;
+    strainReliefLibraryComponentId?: string;
     frame?: ConnectorModuleEntry["frame"];
   }): ConnectorModuleEntry => {
     const component = findCatalogComponent(input.connectorCatalog, {
@@ -516,14 +538,23 @@ export function buildConnectorModuleEntries(input: {
     }))) : compatibleContactsForModule(module.libraryComponentId?.trim() || component?.id, contactCatalog, moduleContactCompat, contactRelationships);
     return {
       key: module.key,
+      kind: "module",
       designator: module.designator,
       partNumber,
       description: component?.description?.trim() ?? "",
       gender: readGenderFromComponent(component),
       contactGroups: groups.map((group) => formatContactGroupLabel(group)),
       frame: module.frame,
-      backshellPartNumber: module.backshellPartNumber?.trim() ?? "",
-      strainReliefPartNumber: module.strainReliefPartNumber?.trim() ?? "",
+      backshellPartNumber: resolveAccessoryPartNumber(
+        module.backshellPartNumber,
+        module.backshellLibraryComponentId,
+        backshellCatalog
+      ),
+      strainReliefPartNumber: resolveAccessoryPartNumber(
+        module.strainReliefPartNumber,
+        module.strainReliefLibraryComponentId,
+        strainReliefCatalog
+      ),
       moduleDefined: Boolean(partNumber || module.libraryComponentId),
       pinPositions: [
         ...effectivePins.map((pin) => pin.number),
@@ -537,7 +568,12 @@ export function buildConnectorModuleEntries(input: {
 
   const entries = input.connectors.flatMap((connector) => {
     const name = connectorDisplayName(connector.reference, connector.id);
-    if (!isFrameHousingConnector(connector)) {
+    const frameComponent = findCatalogComponent(input.connectorCatalog, {
+      libraryComponentId: connector.libraryComponentId,
+      partNumber: connector.partNumber
+    });
+    const isFrame = isFrameHousingConnector(connector) || frameComponent?.category === "frame";
+    if (!isFrame) {
       return [
         entry({
           key: connector.id,
@@ -547,11 +583,36 @@ export function buildConnectorModuleEntries(input: {
           pins: connector.pins,
           simInserts: connector.simInserts,
           backshellPartNumber: connector.backshellPartNumber,
-          strainReliefPartNumber: connector.strainReliefPartNumber
+          backshellLibraryComponentId: connector.backshellLibraryComponentId,
+          strainReliefPartNumber: connector.strainReliefPartNumber,
+          strainReliefLibraryComponentId: connector.strainReliefLibraryComponentId
         })
       ];
     }
-    return (connector.slots ?? []).map((slot: ConnectorSlot) =>
+    const framePartNumber = resolvedModulePartNumber(connector.partNumber, frameComponent);
+    const frameEntry: ConnectorModuleEntry = {
+      key: `${connector.id}:frame`,
+      kind: "frame",
+      designator: name,
+      partNumber: framePartNumber,
+      description: frameComponent?.description?.trim() ?? "",
+      gender: readGenderFromComponent(frameComponent),
+      contactGroups: [],
+      backshellPartNumber: resolveAccessoryPartNumber(
+        connector.backshellPartNumber,
+        connector.backshellLibraryComponentId,
+        backshellCatalog
+      ),
+      strainReliefPartNumber: resolveAccessoryPartNumber(
+        connector.strainReliefPartNumber,
+        connector.strainReliefLibraryComponentId,
+        strainReliefCatalog
+      ),
+      moduleDefined: Boolean(framePartNumber || connector.libraryComponentId),
+      pinPositions: [],
+      compatibleContacts: []
+    };
+    const slotEntries = (connector.slots ?? []).map((slot: ConnectorSlot) =>
       entry({
         key: `${connector.id}:${slot.slotId}`,
         designator: connectorDisplayName(slotModuleName(connector, slot), `${name}${slot.slotId}`),
@@ -560,14 +621,19 @@ export function buildConnectorModuleEntries(input: {
         pins: isSlotPopulated(slot) ? slot.pins : [],
         simInserts: slot.simInserts,
         backshellPartNumber: slot.backshellPartNumber,
+        backshellLibraryComponentId: slot.backshellLibraryComponentId,
         strainReliefPartNumber: slot.strainReliefPartNumber,
-        frame: { reference: name, partNumber: connector.partNumber?.trim() ?? "", slotId: slot.slotId }
+        strainReliefLibraryComponentId: slot.strainReliefLibraryComponentId,
+        frame: { reference: name, partNumber: framePartNumber, slotId: slot.slotId }
       })
     );
+    return [frameEntry, ...slotEntries];
   });
 
   return entries.sort(
     (left, right) =>
-      POSITION_COLLATOR.compare(left.designator, right.designator) || left.key.localeCompare(right.key)
+      POSITION_COLLATOR.compare(left.designator, right.designator) ||
+      (left.kind === right.kind ? 0 : left.kind === "frame" ? -1 : 1) ||
+      left.key.localeCompare(right.key)
   );
 }

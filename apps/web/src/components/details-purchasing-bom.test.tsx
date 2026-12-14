@@ -86,6 +86,8 @@ describe("DetailsPurchasingBom & DetailsBomSection", () => {
     expect(section).toHaveTextContent("424120");
     expect(section).toHaveTextContent("424122");
     expect(section).toHaveTextContent("section1");
+    expect(screen.queryByTestId("details-connectors-section")).not.toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Connector parts" })).not.toBeInTheDocument();
   });
 
   it("reconciles unsaved local-draft canvas labels into the Full BOM", () => {

@@ -23,6 +23,7 @@ function labeledPart(prefix: string, partNumber: string): string {
 
 function moduleFacts(entry: ConnectorModuleEntry): string[] {
   return [
+    entry.kind === "frame" ? "Frame" : "",
     entry.description,
     entry.gender,
     entry.contactGroups.join(", "),
@@ -33,8 +34,9 @@ function moduleFacts(entry: ConnectorModuleEntry): string[] {
 
 function ModuleBlock({ entry }: { entry: ConnectorModuleEntry }) {
   const facts = moduleFacts(entry);
+  const label = entry.kind === "frame" ? `Frame ${entry.designator}` : `Module ${entry.designator}`;
   return (
-    <article className={styles.module} aria-label={`Module ${entry.designator}`}>
+    <article className={styles.module} aria-label={label}>
       <h4>
         <span className={styles.designator}>{entry.designator}</span>
         <span className={styles.partNumber}>{entry.partNumber || "No part selected"}</span>
@@ -52,6 +54,9 @@ function ModuleBlock({ entry }: { entry: ConnectorModuleEntry }) {
 }
 
 function CompatibilityTable({ entry }: { entry: ConnectorModuleEntry }) {
+  if (entry.kind === "frame") {
+    return entry.moduleDefined ? null : <p className={styles.empty}>No frame selected.</p>;
+  }
   if (!entry.moduleDefined) {
     return <p className={styles.empty}>No module selected.</p>;
   }
@@ -103,6 +108,8 @@ export function ConnectorModulesSection({
   snapshot,
   connectors: connectorsOverride,
   connectorCatalog = EMPTY_CATALOG,
+  backshellCatalog = EMPTY_CATALOG,
+  strainReliefCatalog = EMPTY_CATALOG,
   contactCatalog = EMPTY_CATALOG,
   moduleContactCompat = EMPTY_COMPAT,
   contactRelationships = EMPTY_RELATIONSHIPS
@@ -112,6 +119,8 @@ export function ConnectorModulesSection({
   /** Live canvas connectors. When omitted, the saved canvas draft (or snapshot) is used. */
   connectors?: RevisionDto["snapshot"]["connectors"];
   connectorCatalog?: LibraryComponentDto[];
+  backshellCatalog?: LibraryComponentDto[];
+  strainReliefCatalog?: LibraryComponentDto[];
   contactCatalog?: LibraryComponentDto[];
   moduleContactCompat?: ContactCompatRow[];
   contactRelationships?: ContactRelationshipRow[];
@@ -125,11 +134,13 @@ export function ConnectorModulesSection({
       buildConnectorModuleEntries({
         connectors,
         connectorCatalog,
+        backshellCatalog,
+        strainReliefCatalog,
         contactCatalog,
         moduleContactCompat,
         contactRelationships
       }),
-    [connectors, connectorCatalog, contactCatalog, moduleContactCompat, contactRelationships]
+    [connectors, connectorCatalog, backshellCatalog, strainReliefCatalog, contactCatalog, moduleContactCompat, contactRelationships]
   );
 
   return (

@@ -13,7 +13,7 @@ import {
 } from "@/lib/cable-canvas-utils";
 import { cableSectionBundleDiameters } from "@/lib/bundle-diameter";
 import {
-  buildCableSectionMaterials,
+  buildCableSectionMaterialSummary,
   CABLE_MATERIAL_LABELS,
   formatMaterialLength,
   totalCableLabels,
@@ -36,6 +36,8 @@ export function DetailsSummary({
   paths: pathsOverride,
   cableLabels: cableLabelsOverride,
   connectorCatalog = EMPTY_CATALOG,
+  backshellCatalog = EMPTY_CATALOG,
+  strainReliefCatalog = EMPTY_CATALOG,
   wireCatalog = EMPTY_CATALOG,
   sleeveCatalog = EMPTY_CATALOG,
   labelCatalog = EMPTY_CATALOG,
@@ -50,6 +52,8 @@ export function DetailsSummary({
   paths?: RevisionDto["snapshot"]["paths"];
   cableLabels?: CableLabel[];
   connectorCatalog?: LibraryComponentDto[];
+  backshellCatalog?: LibraryComponentDto[];
+  strainReliefCatalog?: LibraryComponentDto[];
   wireCatalog?: LibraryComponentDto[];
   sleeveCatalog?: LibraryComponentDto[];
   labelCatalog?: LibraryComponentDto[];
@@ -119,11 +123,26 @@ export function DetailsSummary({
       }),
     [connectors, junctions, paths]
   );
-  const materialSections = useMemo(
-    () => buildCableSectionMaterials({ sections: uniqueWireSections, bundleDiameters: bundleDiameterBySection, sleeveCatalog }),
-    [uniqueWireSections, bundleDiameterBySection, sleeveCatalog]
+  const endpointCatalog = useMemo(
+    () => [...connectorCatalog, ...backshellCatalog, ...strainReliefCatalog],
+    [backshellCatalog, connectorCatalog, strainReliefCatalog]
   );
-  const materialTotals = useMemo(() => totalCableSectionMaterials(materialSections), [materialSections]);
+  const { sections: materialSections, breakouts: junctionBreakouts } = useMemo(
+    () =>
+      buildCableSectionMaterialSummary({
+        sections: uniqueWireSections,
+        bundleDiameters: bundleDiameterBySection,
+        sleeveCatalog,
+        connectors,
+        junctions,
+        endpointCatalog
+      }),
+    [uniqueWireSections, bundleDiameterBySection, sleeveCatalog, connectors, junctions, endpointCatalog]
+  );
+  const materialTotals = useMemo(
+    () => totalCableSectionMaterials(materialSections, junctionBreakouts),
+    [materialSections, junctionBreakouts]
+  );
   const labelTotals = useMemo(
     () => totalCableLabels({ sections: materialSections, cableLabels, labelCatalog }),
     [cableLabels, labelCatalog, materialSections]
@@ -157,7 +176,7 @@ export function DetailsSummary({
                   <div key={material.kind} className={styles.materialLine}>
                     {CABLE_MATERIAL_LABELS[material.kind]}:{" "}
                     {material.part?.partNumber ?? (section.bundleDiameterIn === null ? "diameter unavailable" : "no matching size")}
-                    {` (${formatMaterialLength(section.lengthFt)})`}
+                    {` (${formatMaterialLength(material.lengthIn)})`}
                   </div>
                 ))}
                 {cableLabels
@@ -191,6 +210,19 @@ export function DetailsSummary({
               </li>
             );
           })}
+          {junctionBreakouts.map((breakout) => (
+            <li key={`junction:${breakout.junctionId}`}>
+              <div>
+                Breakout {breakout.label}: {formatBundleDiameterLabel(breakout.bundleDiameterIn)}
+              </div>
+              <div className={styles.materialLine}>
+                {CABLE_MATERIAL_LABELS[breakout.material.kind]}:{" "}
+                {breakout.material.part?.partNumber ??
+                  (breakout.bundleDiameterIn === null ? "diameter unavailable" : "no matching size")}
+                {` (${formatMaterialLength(breakout.material.lengthIn)})`}
+              </div>
+            </li>
+          ))}
         </ul>
         <div className={styles.materialTotals}>
           <h4>Cable section totals</h4>
@@ -205,6 +237,7 @@ export function DetailsSummary({
             <li>Total cable length: {formatMaterialLength(materialTotals.cableLengthIn)}</li>
             <li>Expandable sleeving total: {formatMaterialLength(materialTotals.byMaterial.expandable_sleeving)}</li>
             <li>Wire braid total: {formatMaterialLength(materialTotals.byMaterial.wire_braid)}</li>
+            <li>Shrink tubing total: {formatMaterialLength(materialTotals.byMaterial.shrink_tubing)}</li>
             <li><strong>Total material length: {formatMaterialLength(materialTotals.materialLengthIn)}</strong></li>
           </ul>
         </div>

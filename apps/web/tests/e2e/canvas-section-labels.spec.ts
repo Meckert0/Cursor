@@ -124,11 +124,20 @@ test("canvas section labels expand on hover and keyboard focus and preserve edit
   const sectionSummary = page.getByRole("listitem").filter({ hasText: /^section1:/ });
   await expect(sectionSummary).toContainText("24.5 in, expandable sleeving, bundle dia 0.001 in");
   await expect(sectionSummary).toContainText("Expandable sleeving: 875010 (24.5 in)");
+  await expect(sectionSummary).toContainText("Shrink tubing: 875000 (4 in)");
   await expect(page.getByRole("list", { name: "Material totals by part number" })).toContainText("Expandable sleeving 875010: 24.5 in");
+  await expect(page.getByRole("list", { name: "Material totals by part number" })).toContainText("Shrink tubing 875000: 4 in");
+  await expect(page.getByRole("list", { name: "Cable section length totals" })).toContainText("Shrink tubing total: 4 in");
   await expect(page.getByRole("listitem").filter({ hasText: /^cable1:/ })).toHaveCount(0);
   await openDetailsWithRetry(page);
   await expect(sectionSummary).toContainText("24.5 in, expandable sleeving, bundle dia 0.001 in");
   await expect(page.getByRole("list", { name: "Material totals by part number" })).toContainText("Expandable sleeving 875010: 24.5 in");
+  await expect(page.getByRole("list", { name: "Material totals by part number" })).toContainText("Shrink tubing 875000: 4 in");
+  await expect(page.getByRole("list", { name: "Cable section length totals" })).toContainText("Shrink tubing total: 4 in");
+  const bomRow = page.getByTestId("details-bom-table").locator("tr").filter({ hasText: "875000" });
+  await expect(bomRow).toBeVisible();
+  await expect(bomRow.getByRole("cell").nth(4)).toHaveText("4");
+  await expect(bomRow.getByRole("cell").nth(5)).toHaveText("in");
 
   // Reload without a canvas draft so the saved server snapshot supplies the result.
   await page.evaluate(() => {

@@ -26,7 +26,10 @@ export default async function HarnessDetailsPage({
   const harness = await getHarness(harnessId);
   const [
     detail,
-    connectorCatalog,
+    moduleCatalog,
+    frameCatalog,
+    backshellCatalog,
+    strainReliefCatalog,
     wireCatalog,
     sleeveCatalog,
     labelCatalog,
@@ -38,6 +41,18 @@ export default async function HarnessDetailsPage({
     getRevision(harness.currentRevisionId),
     listLibraryComponents({
       category: "module",
+      isActive: true
+    }),
+    listLibraryComponents({
+      category: "frame",
+      isActive: true
+    }),
+    listLibraryComponents({
+      category: "backshell",
+      isActive: true
+    }),
+    listLibraryComponents({
+      category: "strain-relief",
       isActive: true
     }),
     listLibraryComponents({
@@ -60,6 +75,7 @@ export default async function HarnessDetailsPage({
     listModuleContactCompat(),
     listPartRelationships({ relationshipType: "CONTACT_ALLOWED" })
   ]);
+  const connectorCatalog = [...moduleCatalog, ...frameCatalog];
 
   return (
     <div className={styles.page}>
@@ -74,6 +90,8 @@ export default async function HarnessDetailsPage({
           revisionId={detail.id}
           snapshot={detail.snapshot}
           connectorCatalog={connectorCatalog}
+          backshellCatalog={backshellCatalog}
+          strainReliefCatalog={strainReliefCatalog}
           wireCatalog={wireCatalog}
           sleeveCatalog={sleeveCatalog}
           labelCatalog={labelCatalog}

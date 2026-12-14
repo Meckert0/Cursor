@@ -70,10 +70,12 @@ describe("DetailsSummary", () => {
     );
     expect(screen.getByText("Expandable sleeving: 875010 (12 in)")).toBeInTheDocument();
     expect(screen.getByText("Wire braid: 875012 (12 in)")).toBeInTheDocument();
+    expect(screen.getByText("Breakout jx: bundle dia 0.3465 in")).toBeInTheDocument();
     expect(screen.getByLabelText("Material totals by part number")).toHaveTextContent("Expandable sleeving 875010: 18 in");
+    expect(screen.getByLabelText("Material totals by part number")).toHaveTextContent("Shrink tubing 875000: 8 in");
     expect(screen.getByText("Total cable length: 18 in")).toBeInTheDocument();
-    expect(screen.getByText("Total material length: 30 in")).toBeInTheDocument();
-    expect(screen.queryByText(/875000|Shrink tubing/)).not.toBeInTheDocument();
+    expect(screen.getByText("Shrink tubing total: 8 in")).toBeInTheDocument();
+    expect(screen.getByText("Total material length: 38 in")).toBeInTheDocument();
 
     rerender(
       <DetailsSummary revisionId="live-materials" snapshot={snapshot} connectors={connectors} junctions={junctions}
@@ -82,7 +84,8 @@ describe("DetailsSummary", () => {
     expect(screen.getByText("Wire braid: 875012 (20 in)")).toBeInTheDocument();
     expect(screen.getByLabelText("Material totals by part number")).toHaveTextContent("Expandable sleeving 875010: 26 in");
     expect(screen.getByText("Total cable length: 26 in")).toBeInTheDocument();
-    expect(screen.getByText("Total material length: 46 in")).toBeInTheDocument();
+    expect(screen.getByText("Shrink tubing total: 8 in")).toBeInTheDocument();
+    expect(screen.getByText("Total material length: 54 in")).toBeInTheDocument();
   });
 
   it("shows module part numbers, a blank bundle diameter, and connector names on endpoint totals", () => {
@@ -379,8 +382,8 @@ describe("DetailsSummary", () => {
     expect(screen.getByLabelText("Material totals by part number")).toHaveTextContent("Expandable sleeving SLV-L: 12 in");
     expect(screen.getByText("Total cable length: 24 in")).toBeInTheDocument();
     expect(screen.getByText("Expandable sleeving total: 18 in")).toBeInTheDocument();
-    expect(screen.getByText("Total material length: 18 in")).toBeInTheDocument();
-    expect(screen.queryByText(/Shrink tubing/)).not.toBeInTheDocument();
+    expect(screen.getByText("Shrink tubing total: 8 in")).toBeInTheDocument();
+    expect(screen.getByText("Total material length: 26 in")).toBeInTheDocument();
   });
 
   it("displays snapped cable leg labels with resolved part numbers in DetailsSummary", () => {
@@ -466,5 +469,50 @@ describe("DetailsSummary", () => {
     expect(labelsSection).toHaveTextContent("Labels");
     expect(labelsSection).toHaveTextContent("424122 (Wraptor): 1 ea");
     expect(labelsSection).toHaveTextContent("Total labels: 1 ea");
+  });
+
+  it("shows 4 in shrink tubing for i-Series ITA cable clamps and 2 in for vendor connectors in Cable section totals", () => {
+    const itaFrame: LibraryComponentDto = {
+      ...module("410123101", "frm-ita", "iCon ITA", { moduleCapacity: 1, slotIds: ["A"] }),
+      category: "frame",
+      family: "iCon",
+      partType: "ITA",
+      side: "ITA"
+    };
+    const dsubModule: LibraryComponentDto = {
+      ...module("DB25-P", "mod-dsub", "25-pin D-Sub"),
+      family: "DSUB"
+    };
+    const sleeveCatalog: LibraryComponentDto[] = [
+      { ...module("875010", "sleeve", "Sleeving", { sizeRanges: [{ minDia: 0, maxDia: 0.75 }] }), category: "sleeve-tube-braid", family: "expandable_sleeving" },
+      { ...module("875000", "tube-sm", "Shrink tubing <= 1 in", { sizeRanges: [{ minDia: 0, maxDia: 1 }] }), category: "sleeve-tube-braid", family: "shrink_tubing" }
+    ];
+    const snapshot = {
+      connectors: [
+        { id: "c1", reference: "J1", partNumber: "410123101", libraryComponentId: "frm-ita", pins: [], slots: [] },
+        { id: "c2", reference: "J2", partNumber: "DB25-P", libraryComponentId: "mod-dsub", pins: [] }
+      ],
+      junctions: [],
+      paths: [
+        { id: "p1", wireName: "section1", fromConnectorId: "c1", toConnectorId: "c2", pathType: "cable", length: 24, sleeving: "expandable_sleeving" }
+      ],
+      pinMappings: [],
+      bundles: [],
+      annotations: []
+    } as RevisionDto["snapshot"];
+
+    render(
+      <DetailsSummary
+        revisionId="rev-clamp-tubing"
+        snapshot={snapshot}
+        connectorCatalog={[itaFrame, dsubModule]}
+        sleeveCatalog={sleeveCatalog}
+      />
+    );
+
+    expect(screen.getByText("Shrink tubing: 875000 (6 in)")).toBeInTheDocument();
+    expect(screen.getByLabelText("Material totals by part number")).toHaveTextContent("Shrink tubing 875000: 6 in");
+    expect(screen.getByText("Shrink tubing total: 6 in")).toBeInTheDocument();
+    expect(screen.getByText("Total material length: 30 in")).toBeInTheDocument();
   });
 });

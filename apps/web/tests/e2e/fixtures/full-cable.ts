@@ -29,14 +29,15 @@ export const FULL_CABLE = {
   toLocation: "J2 - 1"
 } as const;
 
-/** Wire BOM quantities. Physical cable-section sleeving is verified in section material totals. */
+/** Wire & cable-section BOM quantities (including shrink tubing for sleeved cable ends). */
 export const FULL_CABLE_BOM_EXPECTATIONS = [
   { category: "module", partNumber: FULL_CABLE.modulePartNumber, quantity: "2", unit: "ea" },
   { category: "backshell", partNumber: FULL_CABLE.backshellPartNumber, quantity: "2", unit: "ea" },
   { category: "strain-relief", partNumber: FULL_CABLE.strainReliefPartNumber, quantity: "2", unit: "ea" },
   { category: "wire", partNumber: FULL_CABLE.wirePartNumber, quantity: String(FULL_CABLE.wireLengthIn), unit: "in" },
   { category: "contact", partNumber: FULL_CABLE.contactPartNumber, quantity: "2", unit: "ea" },
-  { category: "label", partNumber: FULL_CABLE.labelPartNumber, quantity: "1", unit: "ea" }
+  { category: "label", partNumber: FULL_CABLE.labelPartNumber, quantity: "1", unit: "ea" },
+  { category: "sleeve-tube-braid", partNumber: "875000", quantity: "4", unit: "in" }
 ] as const;
 
 /** Catalog parts required by the full-cable e2e journey (ingested unreviewed, then reviewed via owner role). */
@@ -79,7 +80,7 @@ export const FULL_CABLE_CATALOG_ITEMS = [
     isActive: true,
     stockStatus: "in_stock" as const,
     isReviewed: false,
-    attributes: { awg: FULL_CABLE.wireAwg, color: FULL_CABLE.wireColor }
+    attributes: { awg: FULL_CABLE.wireAwg, color: FULL_CABLE.wireColor, overallDia: 0.056 }
   },
   {
     id: FULL_CABLE.labelLibraryId,

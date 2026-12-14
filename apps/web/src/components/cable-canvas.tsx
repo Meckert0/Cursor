@@ -2579,6 +2579,8 @@ export function CableCanvas({
             paths={pathsState}
             cableLabels={resolvedCableLabels}
             connectorCatalog={connectorCatalogState}
+            backshellCatalog={backshellCatalog}
+            strainReliefCatalog={strainReliefCatalog}
             wireCatalog={wireCatalog}
             sleeveCatalog={sleeveCatalog}
             labelCatalog={labelCatalog}

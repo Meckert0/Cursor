@@ -278,6 +278,17 @@ type SleeveRange = {
   minInclusive: boolean;
 };
 
+function readFiniteNumber(value: unknown): number | null {
+  if (typeof value === "number") {
+    return Number.isFinite(value) ? value : null;
+  }
+  if (typeof value === "string" && value.trim()) {
+    const parsed = Number(value);
+    return Number.isFinite(parsed) ? parsed : null;
+  }
+  return null;
+}
+
 function readSleeveSizeRanges(attributes: object | null | undefined): SleeveRange[] {
   const raw = readAttr(attributes, "sizeRanges");
   if (!Array.isArray(raw)) {
@@ -288,15 +299,9 @@ function readSleeveSizeRanges(attributes: object | null | undefined): SleeveRang
     if (!entry || typeof entry !== "object") {
       continue;
     }
-    const minDia = (entry as { minDia?: unknown }).minDia;
-    const maxDia = (entry as { maxDia?: unknown }).maxDia;
-    if (
-      typeof minDia !== "number" ||
-      typeof maxDia !== "number" ||
-      !Number.isFinite(minDia) ||
-      !Number.isFinite(maxDia) ||
-      maxDia < minDia
-    ) {
+    const minDia = readFiniteNumber((entry as { minDia?: unknown }).minDia);
+    const maxDia = readFiniteNumber((entry as { maxDia?: unknown }).maxDia);
+    if (minDia === null || maxDia === null || maxDia < minDia) {
       continue;
     }
     ranges.push({ minDia, maxDia, minInclusive: (entry as { minInclusive?: unknown }).minInclusive !== false });
@@ -576,8 +581,8 @@ function parseLocationRef(value: string): string {
   if (!trimmed) {
     return "";
   }
-  const separatorIndex = trimmed.lastIndexOf("-");
-  return separatorIndex < 0 ? trimmed : trimmed.slice(0, separatorIndex).trim();
+  const separatorMatch = /^(.*?)[-:\s]+[^-:\s]+$/.exec(trimmed);
+  return separatorMatch?.[1]?.trim() || trimmed;
 }
 
 function resolveSnapshotEndpointNodeId(
@@ -618,7 +623,10 @@ function resolveSnapshotEndpointNodeId(
       return exactConnector.id;
     }
     const junction = junctions.find(
-      (entry) => entry.id.trim().toLowerCase() === lower || entry.id.trim() === ref
+      (entry) =>
+        entry.id.trim().toLowerCase() === lower ||
+        entry.id.trim() === ref ||
+        (entry.label?.trim().toLowerCase() ?? "") === lower
     );
     if (junction && known.has(junction.id)) {
       return junction.id;

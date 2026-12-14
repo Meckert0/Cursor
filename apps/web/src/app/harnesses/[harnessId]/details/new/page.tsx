@@ -112,7 +112,10 @@ export default async function HarnessDetailsPage({
           snapshot={detail.snapshot}
           bom={bom}
           connectorCatalog={connectorCatalog}
+          backshellCatalog={backshellCatalog}
+          strainReliefCatalog={strainReliefCatalog}
           wireCatalog={wireCatalog}
+          sleeveCatalog={sleeveCatalog}
           labelCatalog={labelCatalog}
           classNames={{
             card: styles.card,

@@ -5,9 +5,14 @@ import { useMemo } from "react";
 import type { BomResponseDto, LibraryComponentDto, RevisionDto } from "@/lib/api";
 import { cableSectionBundleDiameters } from "@/lib/bundle-diameter";
 import { buildUniqueWireSections, loadInitialCanvasDraft } from "@/lib/cable-canvas-utils";
-import { totalCableLabels } from "@/lib/cable-section-materials";
+import { buildCableSectionMaterialSummary, totalCableLabels } from "@/lib/cable-section-materials";
 
 type BomLineDto = BomResponseDto["lines"][number];
+const EMPTY_CATALOG: LibraryComponentDto[] = [];
+
+function normalizeFamily(value: string | undefined): string {
+  return (value ?? "").trim().toLowerCase().replace(/[\s-]+/g, "_");
+}
 
 function resolutionForCatalogPart(part: LibraryComponentDto | undefined): BomLineDto["resolution"] {
   if (!part) {
@@ -24,6 +29,26 @@ function resolutionForCatalogPart(part: LibraryComponentDto | undefined): BomLin
 
 function bomLineKey(line: Pick<BomLineDto, "category" | "partNumber" | "unit" | "resolution">): string {
   return `${line.category}|${line.partNumber.trim().toLowerCase()}|${line.unit}|${line.resolution}`;
+}
+
+function isSectionOrJunctionRef(ref: string): boolean {
+  return ref.startsWith("section:") || ref.startsWith("junction:");
+}
+
+function isShrinkTubingBomLine(line: BomLineDto, shrinkTubingPartNumbers: ReadonlySet<string>): boolean {
+  if (line.category === "sleeving" && line.partNumber.trim().toLowerCase() === "shrink_tubing") {
+    return true;
+  }
+  if (line.category !== "sleeve-tube-braid") {
+    return false;
+  }
+  const matchesFamilyOrCatalog =
+    normalizeFamily(line.family) === "shrink_tubing" ||
+    shrinkTubingPartNumbers.has(line.partNumber.trim().toLowerCase());
+  if (!matchesFamilyOrCatalog) {
+    return false;
+  }
+  return line.designRefs.length === 0 || line.designRefs.every(isSectionOrJunctionRef);
 }
 
 export function reconcileBomWithDraftCableLabels(input: {
@@ -165,12 +190,154 @@ export function reconcileBomWithDraftCableLabels(input: {
   };
 }
 
+export function reconcileBomWithShrinkTubing(input: {
+  bom: BomResponseDto;
+  serverSnapshot: RevisionDto["snapshot"];
+  source: Pick<RevisionDto["snapshot"], "connectors" | "junctions" | "paths">;
+  connectorCatalog: LibraryComponentDto[];
+  backshellCatalog?: LibraryComponentDto[];
+  strainReliefCatalog?: LibraryComponentDto[];
+  wireCatalog: LibraryComponentDto[];
+  sleeveCatalog: LibraryComponentDto[];
+}): BomResponseDto {
+  const sections = buildUniqueWireSections(input.source.paths);
+  const bundleDiameters = cableSectionBundleDiameters({
+    connectors: input.source.connectors,
+    junctions: input.source.junctions ?? [],
+    cablePaths: input.source.paths,
+    wireRuns: input.serverSnapshot.paths,
+    wireCatalog: input.wireCatalog,
+    connectorCatalog: input.connectorCatalog,
+    pinMappings: input.serverSnapshot.pinMappings
+  });
+  const endpointCatalog = [
+    ...input.connectorCatalog,
+    ...(input.backshellCatalog ?? EMPTY_CATALOG),
+    ...(input.strainReliefCatalog ?? EMPTY_CATALOG)
+  ];
+  const { sections: materialSections, breakouts } = buildCableSectionMaterialSummary({
+    sections,
+    bundleDiameters,
+    sleeveCatalog: input.sleeveCatalog,
+    connectors: input.source.connectors,
+    junctions: input.source.junctions ?? [],
+    endpointCatalog
+  });
+
+  const shrinkTubingPartNumbers = new Set(
+    input.sleeveCatalog
+      .filter((part) => part.category === "sleeve-tube-braid" && normalizeFamily(part.family) === "shrink_tubing")
+      .map((part) => part.partNumber.trim().toLowerCase())
+  );
+  const sleeveById = new Map(input.sleeveCatalog.map((part) => [part.id, part]));
+  const sleeveByPn = new Map(input.sleeveCatalog.map((part) => [part.partNumber.trim().toLowerCase(), part]));
+
+  const linesByKey = new Map<string, BomLineDto>();
+  for (const line of input.bom.lines) {
+    if (isShrinkTubingBomLine(line, shrinkTubingPartNumbers)) {
+      continue;
+    }
+    linesByKey.set(bomLineKey(line), { ...line, designRefs: [...line.designRefs] });
+  }
+
+  const appendTubingLine = (entry: {
+    lengthIn: number;
+    bundleDiameterIn: number | null;
+    part: { id: string; partNumber: string } | null;
+    designRef: string;
+  }) => {
+    if (entry.lengthIn <= 0) {
+      return;
+    }
+    const catalogPart = entry.part
+      ? sleeveById.get(entry.part.id) ?? sleeveByPn.get(entry.part.partNumber.trim().toLowerCase())
+      : undefined;
+    const candidate: BomLineDto = catalogPart
+      ? {
+          category: "sleeve-tube-braid",
+          partNumber: catalogPart.partNumber,
+          description: catalogPart.description,
+          family: catalogPart.family,
+          quantity: Number(entry.lengthIn.toFixed(4)),
+          unit: "in",
+          resolution: resolutionForCatalogPart(catalogPart),
+          libraryComponentId: catalogPart.id,
+          designRefs: [entry.designRef]
+        }
+      : {
+          category: "sleeving",
+          partNumber: "shrink_tubing",
+          description: "Shrink tubing",
+          family: "shrink_tubing",
+          quantity: Number(entry.lengthIn.toFixed(4)),
+          unit: "in",
+          resolution: "not_found",
+          designRefs: [entry.designRef],
+          notes:
+            entry.bundleDiameterIn === null
+              ? "Bundle diameter unavailable; unable to select shrink tubing part number"
+              : "No shrink_tubing library part matches this bundle diameter"
+        };
+
+    const key = bomLineKey(candidate);
+    const existing = linesByKey.get(key);
+    if (existing) {
+      existing.quantity = Number((existing.quantity + candidate.quantity).toFixed(4));
+      existing.designRefs = Array.from(new Set([...existing.designRefs, ...candidate.designRefs])).sort((left, right) =>
+        left.localeCompare(right)
+      );
+      if (!existing.notes && candidate.notes) {
+        existing.notes = candidate.notes;
+      }
+    } else {
+      linesByKey.set(key, candidate);
+    }
+  };
+
+  for (const section of materialSections) {
+    const tubing = section.materials.find((material) => material.kind === "shrink_tubing");
+    if (tubing) {
+      appendTubingLine({
+        lengthIn: tubing.lengthIn,
+        bundleDiameterIn: section.bundleDiameterIn,
+        part: tubing.part,
+        designRef: `section:${section.wireName}`
+      });
+    }
+  }
+  for (const breakout of breakouts) {
+    appendTubingLine({
+      lengthIn: breakout.material.lengthIn,
+      bundleDiameterIn: breakout.bundleDiameterIn,
+      part: breakout.material.part,
+      designRef: `junction:${breakout.label}`
+    });
+  }
+
+  const lines = Array.from(linesByKey.values()).sort((left, right) =>
+    bomLineKey(left).localeCompare(bomLineKey(right))
+  );
+  const unresolved = lines.filter((line) => line.resolution !== "resolved").length;
+  return {
+    ...input.bom,
+    lines,
+    summary: {
+      totalLines: lines.length,
+      resolved: lines.length - unresolved,
+      unresolved
+    }
+  };
+}
+
 export function DetailsBomSection({
   revisionId,
   snapshot,
   bom,
   connectorCatalog,
+  backshellCatalog = EMPTY_CATALOG,
+  strainReliefCatalog = EMPTY_CATALOG,
   wireCatalog,
+  sleeveCatalog = EMPTY_CATALOG,
   labelCatalog,
   classNames
 }: {
@@ -178,7 +345,10 @@ export function DetailsBomSection({
   snapshot: RevisionDto["snapshot"];
   bom: BomResponseDto;
   connectorCatalog: LibraryComponentDto[];
+  backshellCatalog?: LibraryComponentDto[];
+  strainReliefCatalog?: LibraryComponentDto[];
   wireCatalog: LibraryComponentDto[];
+  sleeveCatalog?: LibraryComponentDto[];
   labelCatalog: LibraryComponentDto[];
   classNames: {
     card: string;
@@ -189,18 +359,40 @@ export function DetailsBomSection({
 }) {
   const effectiveBom = useMemo(() => {
     const loaded = loadInitialCanvasDraft(revisionId, snapshot);
-    if (!loaded.recoveredDirty) {
-      return bom;
+    let nextBom = loaded.recoveredDirty
+      ? reconcileBomWithDraftCableLabels({
+          bom,
+          serverSnapshot: snapshot,
+          draft: loaded,
+          connectorCatalog,
+          wireCatalog,
+          labelCatalog
+        })
+      : bom;
+    if (sleeveCatalog.length > 0 || loaded.recoveredDirty) {
+      nextBom = reconcileBomWithShrinkTubing({
+        bom: nextBom,
+        serverSnapshot: snapshot,
+        source: loaded.recoveredDirty ? loaded : snapshot,
+        connectorCatalog,
+        backshellCatalog,
+        strainReliefCatalog,
+        wireCatalog,
+        sleeveCatalog
+      });
     }
-    return reconcileBomWithDraftCableLabels({
-      bom,
-      serverSnapshot: snapshot,
-      draft: loaded,
-      connectorCatalog,
-      wireCatalog,
-      labelCatalog
-    });
-  }, [bom, connectorCatalog, labelCatalog, revisionId, snapshot, wireCatalog]);
+    return nextBom;
+  }, [
+    backshellCatalog,
+    bom,
+    connectorCatalog,
+    labelCatalog,
+    revisionId,
+    sleeveCatalog,
+    snapshot,
+    strainReliefCatalog,
+    wireCatalog
+  ]);
 
   return (
     <section className={classNames.card} data-testid="details-bom-section">

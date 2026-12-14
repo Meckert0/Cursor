@@ -279,3 +279,39 @@ test("computeCableSectionBundleDiameters routes wire diameters across junctions 
   assert.ok((diameters.get("p-leg1") ?? 0) > 1.15);
   assert.equal(diameters.get("p-leg2"), 0.001);
 });
+
+test("selectShrinkTubingForBundleDiameter accepts numeric-string sizeRanges and routes colon-delimited wire locations", () => {
+  const stringRangeCatalog: TubingCatalogPart[] = [
+    {
+      id: "tube-str",
+      category: "sleeve-tube-braid",
+      family: "shrink_tubing",
+      partNumber: "875000",
+      isActive: true,
+      attributes: { sizeRanges: [{ minDia: "0", maxDia: "1", minInclusive: true }] }
+    }
+  ];
+  assert.equal(selectShrinkTubingForBundleDiameter(0.5, stringRangeCatalog)?.partNumber, "875000");
+
+  const snapshot: DesignSnapshot = {
+    connectors: [
+      { id: "c1", reference: "J1", pins: [{ id: "1", number: "1" }] },
+      { id: "c2", reference: "J2", pins: [{ id: "1", number: "1" }] }
+    ],
+    junctions: [{ id: "jx-id", label: "JX1", location: { x: 0, y: 0 } }],
+    paths: [
+      { id: "p1", wireName: "section1", fromConnectorId: "c1", toConnectorId: "jx-id", pathType: "cable", length: 12, sleeving: "expandable_sleeving" },
+      { id: "p2", wireName: "section2", fromConnectorId: "jx-id", toConnectorId: "c2", pathType: "cable", length: 12, sleeving: "expandable_sleeving" },
+      { id: "w1", fromConnectorId: "", toConnectorId: "", fromLocation: "J1:1", toLocation: "JX1:1", pathType: "wire", wirelistManaged: true, wirePartNumber: "W-BIG" }
+    ],
+    pinMappings: [],
+    bundles: [],
+    annotations: []
+  };
+  const diameters = computeCableSectionBundleDiameters({
+    snapshot,
+    wireCatalog: [{ id: "w-big", category: "wire", partNumber: "W-BIG", attributes: { overallDia: 0.5 } }]
+  });
+  assert.ok((diameters.get("p1") ?? 0) > 0.57);
+  assert.equal(diameters.get("p2"), 0.001);
+});

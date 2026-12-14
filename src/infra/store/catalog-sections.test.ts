@@ -19,7 +19,7 @@ const migrationDirectory = new URL("../../../db/migrations/", import.meta.url);
 async function postgres(beforeCatalogMigration = false) {
   const db = new PGlite();
   for (const name of (await readdir(migrationDirectory)).filter(name => name.endsWith(".sql")).sort()) {
-    if (beforeCatalogMigration && name.startsWith("032_")) continue;
+    if (beforeCatalogMigration && name >= "032_") continue;
     await db.exec(await readFile(new URL(name, migrationDirectory), "utf8"));
   }
   const query = async (sql: string, values?: unknown[]) => {

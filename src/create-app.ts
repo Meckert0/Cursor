@@ -35,6 +35,7 @@ import { PostgresStore } from "./infra/store/postgres-store.js";
 import type { Store } from "./infra/store/store.js";
 import { ensureWireDiameterCatalog } from "./domain/wire-diameter-catalog.js";
 import { ensureSleeveDiameterCatalog } from "./domain/sleeve-diameter-catalog.js";
+import { ensureCableLabelCatalog } from "./domain/label-catalog.js";
 import { ExportQueueService } from "./services/export-queue.js";
 import { runMaintenance } from "./services/maintenance.js";
 import type { FastifyInstance } from "fastify";
@@ -119,7 +120,8 @@ export async function createApp(options: CreateAppOptions = {}): Promise<Created
 
   for (const catalog of [
     { name: "Wire diameter catalog", synchronize: () => ensureWireDiameterCatalog(store) },
-    { name: "Sleeve/tube/braid catalog", synchronize: () => ensureSleeveDiameterCatalog(store) }
+    { name: "Sleeve/tube/braid catalog", synchronize: () => ensureSleeveDiameterCatalog(store) },
+    { name: "Cable label catalog", synchronize: () => ensureCableLabelCatalog(store) }
   ]) {
     try {
       const result = await catalog.synchronize();

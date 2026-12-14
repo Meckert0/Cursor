@@ -551,6 +551,12 @@ export function isSleeveTubeBraidPart(
   return part.category === "sleeve-tube-braid";
 }
 
+export function isLabelPart(
+  part: PartWithAttributes
+): part is PartRecord & { category: "label"; attributes: LabelAttributes } {
+  return part.category === "label";
+}
+
 export function isFramePart(
   part: PartWithAttributes
 ): part is PartRecord & { category: "frame"; attributes: FrameAttributes } {

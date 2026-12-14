@@ -28,8 +28,19 @@ export function validateCatalogAttributes(category: LibraryCategory, attributes:
     : category === "wire" ? ["insulatedConductorDiaIn"] : [];
   for (const field of fields) {
     const value = values[field];
-    if (value !== undefined && value !== null && (typeof value !== "number" || !Number.isFinite(value) || value <= 0 || (["maxLines", "maxCharactersPerLine"].includes(field) && !Number.isInteger(value)))) {
-      throw new CatalogError(`CATALOG_INVALID_${field}: Supply a positive ${field.startsWith("max") ? "integer" : "number"}.`);
+    const allowZero = field === "fitDiameterMinIn";
+    if (
+      value !== undefined &&
+      value !== null &&
+      (typeof value !== "number" ||
+        !Number.isFinite(value) ||
+        (allowZero ? value < 0 : value <= 0) ||
+        (["maxLines", "maxCharactersPerLine"].includes(field) && !Number.isInteger(value)))
+    ) {
+      const expectation = allowZero
+        ? "non-negative number"
+        : `positive ${field.startsWith("max") ? "integer" : "number"}`;
+      throw new CatalogError(`CATALOG_INVALID_${field}: Supply a ${expectation}.`);
     }
   }
   for (const [minimum, maximum] of [["fitDiameterMinIn", "fitDiameterMaxIn"], ["acceptedInsulationDiaMinIn", "acceptedInsulationDiaMaxIn"]]) {

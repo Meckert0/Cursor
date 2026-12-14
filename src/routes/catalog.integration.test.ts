@@ -142,6 +142,8 @@ test("catalog API validates stable compatibility references, label edits, and me
     assert.equal(updated.json().attributes.printProfile, "Mono 8 pt");
     assert.equal(updated.json().partNumber, "00123");
     assert.equal((await patch({ maxCharactersPerLine: 1.5 })).statusCode, 400);
+    assert.equal((await patch({ fitDiameterMinIn: 0 })).json().attributes.fitDiameterMinIn, 0);
+    assert.equal((await patch({ fitDiameterMinIn: -0.01 })).statusCode, 400);
     assert.equal((await patch({ maxLines: null })).json().attributes.maxLines, undefined);
 
     const group = await app.inject({ method: "PUT", url: "/v1/library/relationships", headers, payload: { parentPartId: "frame", relationshipType: "MODULE_ALLOWED", targetPartIds: ["module"], parentPositions: ["A"], status: "allowed" } });

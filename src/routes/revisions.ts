@@ -90,6 +90,20 @@ const snapshotSchema = z.object({
       })
     )
     .optional(),
+  cableLabels: z
+    .array(
+      z.object({
+        id: z.string(),
+        pathId: z.string().optional(),
+        positionAlongPath: z.number().finite().min(0).max(1).optional(),
+        location: z.object({ x: z.number().finite(), y: z.number().finite() }).optional(),
+        text: z.string(),
+        labelStyle: z.string().optional(),
+        labelComponentId: z.string().optional(),
+        labelPartNumber: z.string().optional()
+      })
+    )
+    .optional(),
   paths: z
     .array(
       z.object({

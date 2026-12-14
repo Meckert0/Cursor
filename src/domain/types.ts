@@ -93,6 +93,20 @@ export interface SnapshotConnector {
   slots?: ConnectorSlot[];
 }
 
+export interface SnapshotCableLabel {
+  id: string;
+  pathId?: string;
+  /** Normalized 0..1 position along the attached cable leg. */
+  positionAlongPath?: number;
+  /** Canvas position when not snapped onto a cable leg. */
+  location?: { x: number; y: number };
+  text: string;
+  /** Optional style filter ("Wrap" | "Wraptor" | "Shrink" | "Zip tie"); omitted = auto across all styles. */
+  labelStyle?: string;
+  labelComponentId?: string;
+  labelPartNumber?: string;
+}
+
 export interface DesignSnapshot {
   connectors: SnapshotConnector[];
   junctions?: Array<{
@@ -101,6 +115,7 @@ export interface DesignSnapshot {
     label?: string;
     junctionType?: string;
   }>;
+  cableLabels?: SnapshotCableLabel[];
   paths: Array<{
     id: string;
     runNumber?: number;

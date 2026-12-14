@@ -547,6 +547,36 @@ export function buildBom(revision: Revision, lookup: LibraryLookup): BomResult {
     }
   }
 
+  const sectionNameByPathId = new Map(
+    snapshot.paths.map((path) => [path.id, path.wireName?.trim() || path.id])
+  );
+  for (const cableLabel of snapshot.cableLabels ?? []) {
+    if (!cableLabel.pathId || !sectionNameByPathId.has(cableLabel.pathId)) {
+      continue;
+    }
+    const labelPartNumber = cableLabel.labelPartNumber?.trim() || cableLabel.labelComponentId?.trim();
+    if (!labelPartNumber) {
+      continue;
+    }
+    const component = resolveComponent(lookup, {
+      libraryComponentId: cableLabel.labelComponentId,
+      partNumber: labelPartNumber,
+      categories: "label"
+    });
+    const sectionRef = sectionNameByPathId.get(cableLabel.pathId) ?? cableLabel.pathId;
+    upsertAggregate(aggregates, {
+      category: "label",
+      partNumber: component?.partNumber ?? labelPartNumber,
+      description: component?.description ?? `Label ${labelPartNumber}`,
+      family: component?.family,
+      quantity: 1,
+      unit: "ea",
+      resolution: resolutionFor(component),
+      libraryComponentId: component?.id ?? cableLabel.labelComponentId,
+      designRef: `section:${sectionRef}`
+    });
+  }
+
   const lines = Array.from(aggregates.values())
     .map((line) => ({
       category: line.category,

@@ -534,3 +534,55 @@ test("label selections resolve stable IDs after a part-number change", () => {
   assert.equal(line?.partNumber, "00123");
   assert.equal(line?.libraryComponentId, "stable-label");
 });
+
+test("snapped cableLabels roll up into BOM label lines while unsnapped labels are excluded", () => {
+  const revision = fullyAccessorizedRevision();
+  revision.snapshot.paths.push({
+    id: "p-cable-1",
+    wireName: "section1",
+    fromConnectorId: "c1",
+    toConnectorId: "c2",
+    pathType: "cable",
+    length: 18,
+    sleeving: "none"
+  });
+  revision.snapshot.cableLabels = [
+    {
+      id: "lbl_1",
+      pathId: "p-cable-1",
+      positionAlongPath: 0.3,
+      text: "POWER",
+      labelComponentId: "prt-label-271859",
+      labelPartNumber: "271859"
+    },
+    {
+      id: "lbl_2",
+      pathId: "p-cable-1",
+      positionAlongPath: 0.7,
+      text: "RETURN",
+      labelComponentId: "prt-label-271859",
+      labelPartNumber: "271859"
+    },
+    {
+      id: "lbl_unsnapped",
+      location: { x: 40, y: 40 },
+      text: "DRAFT",
+      labelPartNumber: "271862"
+    }
+  ];
+  const wrapLabel = makePart({
+    id: "prt-label-271859",
+    category: "label",
+    family: "Wrap",
+    partNumber: "271859",
+    description: "Wrap label 1.00\""
+  });
+  const bom = buildBom(revision, createLibraryLookup([wrapLabel]));
+  const line = bom.lines.find((row) => row.category === "label" && row.partNumber === "271859");
+  assert.ok(line);
+  assert.equal(line.quantity, 2);
+  assert.equal(line.unit, "ea");
+  assert.equal(line.resolution, "resolved");
+  assert.deepEqual(line.designRefs, ["section:section1"]);
+  assert.equal(bom.lines.some((row) => row.partNumber === "271862"), false);
+});

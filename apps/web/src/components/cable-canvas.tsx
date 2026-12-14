@@ -27,6 +27,7 @@ import {
   buildConnectorPinsFromComponent,
   cableLabelCanvasAngle,
   cableLabelCanvasPosition,
+  cableLabelTextScale,
   filterAllowedAccessoryOptionsForModule,
   filterAllowedStrainReliefOptionsForFrame,
   buildCableBraidCrosses,
@@ -481,6 +482,21 @@ export function CableCanvas({
     return changed ? synced : cableLabels;
   }, [cableLabels, labelCatalog.length, labelSelectionById]);
 
+  const hasResolvedLabelDiff = useMemo(() => {
+    const baselineLabels = snapshot.cableLabels ?? [];
+    if (baselineLabels.length !== resolvedCableLabels.length) {
+      return false;
+    }
+    return resolvedCableLabels.some((label, index) => {
+      const base = baselineLabels[index];
+      return (
+        base &&
+        base.id === label.id &&
+        (base.labelPartNumber !== label.labelPartNumber || base.labelComponentId !== label.labelComponentId)
+      );
+    });
+  }, [resolvedCableLabels, snapshot.cableLabels]);
+
   const { dirty, conflict, saveMessage } = useCanvasPersistence({
     revisionId,
     baselineSnapshot: snapshot,
@@ -492,7 +508,7 @@ export function CableCanvas({
     positions,
     saveCanvasAction,
     readOnly,
-    initiallyDirty: initialDraft.recoveredDirty && !readOnly
+    initiallyDirty: (initialDraft.recoveredDirty || hasResolvedLabelDiff) && !readOnly
   });
 
   useEffect(() => {
@@ -2298,6 +2314,7 @@ export function CableCanvas({
           const displayText = selection?.selected
             ? selection.wrappedLines.join("\n")
             : label.text;
+          const textScale = cableLabelTextScale(displayText);
           const isSelected = selectedEntity?.type === "cableLabel" && selectedEntity.id === label.id;
           const isSnapped = Boolean(label.pathId);
           return (
@@ -2343,7 +2360,12 @@ export function CableCanvas({
                 setSelectedEntity({ type: "cableLabel", id: label.id });
               }}
             >
-              <span className={styles.cableMarkerTagText}>{displayText || "\u00A0"}</span>
+              <span
+                className={styles.cableMarkerTagText}
+                style={textScale < 1 ? { transform: `scale(${textScale})` } : undefined}
+              >
+                {displayText || "\u00A0"}
+              </span>
             </button>
           );
         })}

@@ -462,5 +462,9 @@ describe("DetailsSummary", () => {
     );
 
     expect(screen.getByText('Label: 424122 (Wraptor) — "POWER FEED"')).toBeInTheDocument();
+    const labelsSection = screen.getByTestId("details-labels-totals");
+    expect(labelsSection).toHaveTextContent("Labels");
+    expect(labelsSection).toHaveTextContent("424122 (Wraptor): 1 ea");
+    expect(labelsSection).toHaveTextContent("Total labels: 1 ea");
   });
 });

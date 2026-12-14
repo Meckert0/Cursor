@@ -4,7 +4,7 @@ import type { SleeveTubeBraidAttributes } from "../../../../src/domain/library";
 import type { LibraryComponentDto } from "./api";
 import type { UniqueWireSection } from "./cable-canvas-utils";
 import { cableSectionBundleDiameters, selectSleeveForBundleDiameter } from "./bundle-diameter";
-import { buildCableSectionMaterials, formatMaterialLength, totalCableSectionMaterials } from "./cable-section-materials";
+import { buildCableSectionMaterials, formatMaterialLength, totalCableLabels, totalCableSectionMaterials } from "./cable-section-materials";
 
 const sleeveCatalog: LibraryComponentDto[] = buildSleeveDiameterCatalog().map((item) => ({
   ...item,
@@ -112,5 +112,64 @@ describe("cable section material totals", () => {
       { kind: "wire_braid", partNumber: null, lengthIn: 8 }
     ]);
     expect(formatMaterialLength(0.1 + 0.2)).toBe("0.3 in");
+  });
+
+  it("counts snapped cable labels across sections by part number and ignores unsnapped labels", () => {
+    const labelCatalog: LibraryComponentDto[] = [
+      {
+        id: "prt-label-424120",
+        category: "label",
+        family: "Wraptor",
+        partNumber: "424120",
+        description: "Wraptor 0.75\"",
+        isActive: true,
+        isReviewed: true,
+        stockStatus: "unknown",
+        attributes: { labelStyle: "Wraptor", fitDiameterMinIn: 0, fitDiameterMaxIn: 0.125, maxLines: 1, maxCharactersPerLine: 6 }
+      },
+      {
+        id: "prt-label-424122",
+        category: "label",
+        family: "Wraptor",
+        partNumber: "424122",
+        description: "Wraptor 1.25\"",
+        isActive: true,
+        isReviewed: true,
+        stockStatus: "unknown",
+        attributes: { labelStyle: "Wraptor", fitDiameterMinIn: 0, fitDiameterMaxIn: 0.2, maxLines: 3, maxCharactersPerLine: 9 }
+      }
+    ];
+
+    const totals = totalCableLabels({
+      sections: [
+        { pathId: "p1", wireName: "section1", bundleDiameterIn: 0.001 },
+        { pathId: "p2", wireName: "section2", bundleDiameterIn: 0.001 }
+      ],
+      cableLabels: [
+        { id: "l1", pathId: "p1", positionAlongPath: 0.2, text: "CBL-01" },
+        { id: "l2", pathId: "p2", positionAlongPath: 0.5, text: "CBL-02" },
+        { id: "l3", pathId: "p1", positionAlongPath: 0.8, text: "CBL-01A PWR" },
+        { id: "l4", location: { x: 20, y: 20 }, text: "UNSNAPPED" }
+      ],
+      labelCatalog
+    });
+
+    expect(totals.totalCount).toBe(3);
+    expect(totals.parts).toEqual([
+      {
+        partNumber: "424120",
+        labelStyle: "Wraptor",
+        libraryComponentId: "prt-label-424120",
+        count: 2,
+        sections: ["section1", "section2"]
+      },
+      {
+        partNumber: "424122",
+        labelStyle: "Wraptor",
+        libraryComponentId: "prt-label-424122",
+        count: 1,
+        sections: ["section1"]
+      }
+    ]);
   });
 });

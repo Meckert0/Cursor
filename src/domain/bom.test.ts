@@ -586,3 +586,80 @@ test("snapped cableLabels roll up into BOM label lines while unsnapped labels ar
   assert.deepEqual(line.designRefs, ["section:section1"]);
   assert.equal(bom.lines.some((row) => row.partNumber === "271862"), false);
 });
+
+test("buildBom dynamically resolves snapped cableLabels even when labelPartNumber is omitted in snapshot", () => {
+  const revision = fullyAccessorizedRevision();
+  revision.snapshot.paths = [
+    {
+      id: "p-cable-1",
+      wireName: "section1",
+      fromConnectorId: "c1",
+      toConnectorId: "c2",
+      pathType: "cable",
+      length: 12,
+      sleeving: "none"
+    }
+  ];
+  revision.snapshot.pinMappings = [];
+  revision.snapshot.cableLabels = [
+    {
+      id: "lbl_1",
+      pathId: "p-cable-1",
+      positionAlongPath: 0.25,
+      text: "CBL-01"
+    },
+    {
+      id: "lbl_2",
+      pathId: "p-cable-1",
+      positionAlongPath: 0.75,
+      text: "CBL-02"
+    },
+    {
+      id: "lbl_3",
+      pathId: "p-cable-1",
+      positionAlongPath: 0.5,
+      text: "CBL-01A PWR"
+    }
+  ];
+
+  const smallWraptor = makePart({
+    id: "prt-label-424120",
+    category: "label",
+    family: "Wraptor",
+    partNumber: "424120",
+    description: "Wraptor 0.75\"",
+    attributes: {
+      labelStyle: "Wraptor",
+      fitDiameterMinIn: 0,
+      fitDiameterMaxIn: 0.125,
+      maxLines: 1,
+      maxCharactersPerLine: 6
+    }
+  });
+  const largerWraptor = makePart({
+    id: "prt-label-424122",
+    category: "label",
+    family: "Wraptor",
+    partNumber: "424122",
+    description: "Wraptor 1.25\"",
+    attributes: {
+      labelStyle: "Wraptor",
+      fitDiameterMinIn: 0,
+      fitDiameterMaxIn: 0.2,
+      maxLines: 3,
+      maxCharactersPerLine: 9
+    }
+  });
+
+  const bom = buildBom(revision, createLibraryLookup([smallWraptor, largerWraptor]));
+  const line424120 = bom.lines.find((row) => row.category === "label" && row.partNumber === "424120");
+  const line424122 = bom.lines.find((row) => row.category === "label" && row.partNumber === "424122");
+  assert.ok(line424120);
+  assert.equal(line424120.quantity, 2);
+  assert.equal(line424120.resolution, "resolved");
+  assert.deepEqual(line424120.designRefs, ["section:section1"]);
+  assert.ok(line424122);
+  assert.equal(line424122.quantity, 1);
+  assert.equal(line424122.resolution, "resolved");
+  assert.deepEqual(line424122.designRefs, ["section:section1"]);
+});

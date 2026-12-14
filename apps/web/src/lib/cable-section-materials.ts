@@ -1,5 +1,6 @@
+import { selectCableLabelForBundle } from "../../../../src/domain/cable-label-selection";
 import type { LibraryComponentDto } from "./api";
-import type { UniqueWireSection } from "./cable-canvas-utils";
+import type { CableLabel, UniqueWireSection } from "./cable-canvas-utils";
 import { selectSleeveForBundleDiameter } from "./bundle-diameter";
 
 export const CABLE_MATERIAL_LABELS = {
@@ -77,4 +78,95 @@ export function totalCableSectionMaterials(sections: CableSectionWithMaterials[]
 
 export function formatMaterialLength(lengthIn: number): string {
   return `${Number(lengthIn.toFixed(3))} in`;
+}
+
+export type CableLabelTotalPart = {
+  partNumber: string | null;
+  labelStyle: string | null;
+  libraryComponentId?: string;
+  count: number;
+  sections: string[];
+};
+
+export type CableLabelTotals = {
+  totalCount: number;
+  parts: CableLabelTotalPart[];
+};
+
+export function totalCableLabels(input: {
+  sections: Array<{ pathId: string; wireName: string; bundleDiameterIn: number | null }>;
+  cableLabels: CableLabel[];
+  labelCatalog?: LibraryComponentDto[];
+}): CableLabelTotals {
+  const catalog = input.labelCatalog ?? [];
+  const sectionByPathId = new Map(input.sections.map((section) => [section.pathId, section]));
+  const byPart = new Map<string, CableLabelTotalPart>();
+  let totalCount = 0;
+
+  for (const label of input.cableLabels) {
+    if (!label.pathId) {
+      continue;
+    }
+    const section = sectionByPathId.get(label.pathId);
+    if (!section) {
+      continue;
+    }
+    totalCount += 1;
+    const liveSelection =
+      catalog.length > 0
+        ? selectCableLabelForBundle({
+            bundleDiameterIn: section.bundleDiameterIn,
+            text: label.text,
+            labelStyle: label.labelStyle,
+            labels: catalog
+          })
+        : null;
+    const resolvedPartNumber = liveSelection?.selected?.partNumber ?? label.labelPartNumber?.trim() ?? null;
+    const resolvedStyle = liveSelection?.selected?.labelStyle ?? label.labelStyle?.trim() ?? null;
+    const resolvedComponentId = liveSelection?.selected?.id ?? label.labelComponentId;
+    const key = resolvedPartNumber
+      ? `pn:${resolvedPartNumber.toLowerCase()}`
+      : `unresolved:${(resolvedStyle ?? "").toLowerCase()}`;
+    const existing = byPart.get(key);
+    if (existing) {
+      existing.count += 1;
+      if (!existing.labelStyle && resolvedStyle) {
+        existing.labelStyle = resolvedStyle;
+      }
+      if (!existing.libraryComponentId && resolvedComponentId) {
+        existing.libraryComponentId = resolvedComponentId;
+      }
+      if (!existing.sections.includes(section.wireName)) {
+        existing.sections.push(section.wireName);
+      }
+    } else {
+      byPart.set(key, {
+        partNumber: resolvedPartNumber,
+        labelStyle: resolvedStyle,
+        libraryComponentId: resolvedComponentId,
+        count: 1,
+        sections: [section.wireName]
+      });
+    }
+  }
+
+  const parts = Array.from(byPart.values())
+    .map((entry) => ({
+      ...entry,
+      sections: [...entry.sections].sort((left, right) => left.localeCompare(right))
+    }))
+    .sort((left, right) => {
+      if (left.partNumber === null && right.partNumber === null) {
+        return (left.labelStyle ?? "").localeCompare(right.labelStyle ?? "");
+      }
+      if (left.partNumber === null) {
+        return 1;
+      }
+      if (right.partNumber === null) {
+        return -1;
+      }
+      return left.partNumber.localeCompare(right.partNumber);
+    });
+
+  return { totalCount, parts };
 }

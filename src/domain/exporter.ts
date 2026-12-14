@@ -25,6 +25,7 @@ function normalizeRevisionPayload(revision: Revision): JsonObject {
       pins: [...connector.pins].sort((left, right) => left.id.localeCompare(right.id))
     })),
     junctions: sortById(revision.snapshot.junctions ?? []),
+    cableLabels: sortById(revision.snapshot.cableLabels ?? []),
     paths: sortById(revision.snapshot.paths),
     pinMappings: sortById(revision.snapshot.pinMappings),
     bundles: sortById(revision.snapshot.bundles).map((bundle) => ({

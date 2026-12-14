@@ -1,7 +1,8 @@
 import type { LibraryCategory, PartAlias, PartWithAttributes } from "./library.js";
 import { isSleeveTubeBraidPart, isWirePart } from "./library.js";
+import { selectCableLabelForBundle } from "./cable-label-selection.js";
 import { isFrameHousingConnector, isSlotPopulated, slotModuleName } from "./connector-frames.js";
-import { isWireRunPath, pinMappedPathIds } from "./path-roles.js";
+import { isCableSectionPath, isWireRunPath, pinMappedPathIds } from "./path-roles.js";
 import type { DesignSnapshot, Revision } from "./types.js";
 
 export type BomResolution = "resolved" | "not_found" | "inactive" | "unreviewed";
@@ -333,6 +334,191 @@ function emitConnectorPartLine(
   });
 }
 
+const DEFAULT_EMPTY_BUNDLE_DIAMETER_IN = 0.001;
+const BUNDLE_DIAMETER_PACKING_FACTOR = 1.155;
+
+function parseLocationRef(raw: string | undefined): string {
+  const trimmed = (raw ?? "").trim();
+  if (!trimmed) {
+    return "";
+  }
+  const dashIndex = trimmed.indexOf("-");
+  return (dashIndex > 0 ? trimmed.slice(0, dashIndex) : trimmed).trim();
+}
+
+function resolveSnapshotNodeId(
+  snapshot: DesignSnapshot,
+  directId: string | undefined,
+  location: string | undefined,
+  knownNodeIds: Set<string>
+): string {
+  const direct = (directId ?? "").trim();
+  if (direct && knownNodeIds.has(direct)) {
+    return direct;
+  }
+  const ref = parseLocationRef(location) || direct;
+  if (!ref) {
+    return "";
+  }
+  const lower = ref.toLowerCase();
+  for (const connector of snapshot.connectors) {
+    if (connector.id === ref || connector.reference.trim().toLowerCase() === lower) {
+      return connector.id;
+    }
+    for (const slot of connector.slots ?? []) {
+      if (slot.reference.trim().toLowerCase() === lower) {
+        return connector.id;
+      }
+    }
+  }
+  for (const junction of snapshot.junctions ?? []) {
+    if (junction.id === ref || junction.id.trim().toLowerCase() === lower) {
+      return junction.id;
+    }
+  }
+  return "";
+}
+
+function shortestCablePathIds(
+  cablePaths: DesignSnapshot["paths"],
+  nodeIds: Set<string>,
+  fromNodeId: string,
+  toNodeId: string
+): string[] | null {
+  if (!fromNodeId || !toNodeId || !nodeIds.has(fromNodeId) || !nodeIds.has(toNodeId)) {
+    return null;
+  }
+  if (fromNodeId === toNodeId) {
+    return [];
+  }
+  const adjacency = new Map<string, Array<{ pathId: string; nodeId: string; weight: number }>>();
+  for (const nodeId of nodeIds) {
+    adjacency.set(nodeId, []);
+  }
+  for (const path of cablePaths) {
+    if (!nodeIds.has(path.fromConnectorId) || !nodeIds.has(path.toConnectorId) || path.fromConnectorId === path.toConnectorId) {
+      continue;
+    }
+    const weight = typeof path.length === "number" && Number.isFinite(path.length) && path.length >= 0 ? path.length : 0;
+    adjacency.get(path.fromConnectorId)?.push({ pathId: path.id, nodeId: path.toConnectorId, weight });
+    adjacency.get(path.toConnectorId)?.push({ pathId: path.id, nodeId: path.fromConnectorId, weight });
+  }
+  const distances = new Map<string, number>();
+  const hops = new Map<string, number>();
+  const previous = new Map<string, { nodeId: string; pathId: string }>();
+  const visited = new Set<string>();
+  for (const nodeId of nodeIds) {
+    distances.set(nodeId, Number.POSITIVE_INFINITY);
+    hops.set(nodeId, Number.POSITIVE_INFINITY);
+  }
+  distances.set(fromNodeId, 0);
+  hops.set(fromNodeId, 0);
+
+  while (visited.size < nodeIds.size) {
+    let currentId: string | null = null;
+    let currentDistance = Number.POSITIVE_INFINITY;
+    for (const nodeId of nodeIds) {
+      if (visited.has(nodeId)) {
+        continue;
+      }
+      const distance = distances.get(nodeId) ?? Number.POSITIVE_INFINITY;
+      if (distance < currentDistance) {
+        currentDistance = distance;
+        currentId = nodeId;
+      }
+    }
+    if (!currentId || !Number.isFinite(currentDistance) || currentId === toNodeId) {
+      break;
+    }
+    visited.add(currentId);
+    for (const edge of adjacency.get(currentId) ?? []) {
+      if (visited.has(edge.nodeId)) {
+        continue;
+      }
+      const nextDistance = currentDistance + edge.weight;
+      const nextHops = (hops.get(currentId) ?? 0) + 1;
+      const prevDistance = distances.get(edge.nodeId) ?? Number.POSITIVE_INFINITY;
+      const prevHops = hops.get(edge.nodeId) ?? Number.POSITIVE_INFINITY;
+      const prevEdge = previous.get(edge.nodeId);
+      const better =
+        nextDistance < prevDistance ||
+        (nextDistance === prevDistance && nextHops < prevHops) ||
+        (nextDistance === prevDistance && nextHops === prevHops && (prevEdge === undefined || edge.pathId < prevEdge.pathId));
+      if (better) {
+        distances.set(edge.nodeId, nextDistance);
+        hops.set(edge.nodeId, nextHops);
+        previous.set(edge.nodeId, { nodeId: currentId, pathId: edge.pathId });
+      }
+    }
+  }
+  if (!Number.isFinite(distances.get(toNodeId) ?? Number.POSITIVE_INFINITY)) {
+    return null;
+  }
+  const result: string[] = [];
+  let cursor = toNodeId;
+  let steps = 0;
+  while (cursor !== fromNodeId) {
+    const step = previous.get(cursor);
+    if (!step || steps > nodeIds.size + 1) {
+      return null;
+    }
+    result.push(step.pathId);
+    cursor = step.nodeId;
+    steps += 1;
+  }
+  result.reverse();
+  return result;
+}
+
+function computeSectionBundleDiameters(snapshot: DesignSnapshot, lookup: LibraryLookup): Map<string, number | null> {
+  const mappedPathIds = pinMappedPathIds(snapshot.pinMappings);
+  const cablePaths = snapshot.paths.filter((path) => isCableSectionPath(path, mappedPathIds));
+  const wireRuns = snapshot.paths.filter((path) => isWireRunPath(path, mappedPathIds));
+  const knownNodeIds = new Set<string>([
+    ...snapshot.connectors.map((connector) => connector.id),
+    ...(snapshot.junctions ?? []).map((junction) => junction.id)
+  ]);
+  const diametersBySection = new Map<string, Array<number | null>>(cablePaths.map((path) => [path.id, []]));
+
+  for (const wire of wireRuns) {
+    const fromNodeId = resolveSnapshotNodeId(snapshot, wire.fromConnectorId, wire.fromLocation, knownNodeIds);
+    const toNodeId = resolveSnapshotNodeId(snapshot, wire.toConnectorId, wire.toLocation, knownNodeIds);
+    const sectionIds = shortestCablePathIds(cablePaths, knownNodeIds, fromNodeId, toNodeId);
+    if (!sectionIds) {
+      continue;
+    }
+    const wireComponent = resolveComponent(lookup, {
+      libraryComponentId: wire.wireComponentId,
+      partNumber: wire.wirePartNumber,
+      categories: "wire"
+    });
+    const rawDia = wireComponent && isWirePart(wireComponent) ? wireComponent.attributes.overallDia : undefined;
+    const diameter = typeof rawDia === "number" && Number.isFinite(rawDia) && rawDia > 0 ? rawDia : null;
+    for (const sectionId of sectionIds) {
+      diametersBySection.get(sectionId)?.push(diameter);
+    }
+  }
+
+  const result = new Map<string, number | null>();
+  for (const [sectionId, diameters] of diametersBySection) {
+    if (diameters.length === 0) {
+      result.set(sectionId, DEFAULT_EMPTY_BUNDLE_DIAMETER_IN);
+      continue;
+    }
+    let sumSq = 0;
+    let valid = true;
+    for (const value of diameters) {
+      if (value === null) {
+        valid = false;
+        break;
+      }
+      sumSq += value * value;
+    }
+    result.set(sectionId, valid ? BUNDLE_DIAMETER_PACKING_FACTOR * Math.sqrt(sumSq) : null);
+  }
+  return result;
+}
+
 export function buildBom(revision: Revision, lookup: LibraryLookup): BomResult {
   const aggregates = new Map<AggregateKey, AggregateLine>();
   const snapshot: DesignSnapshot = revision.snapshot;
@@ -550,31 +736,74 @@ export function buildBom(revision: Revision, lookup: LibraryLookup): BomResult {
   const sectionNameByPathId = new Map(
     snapshot.paths.map((path) => [path.id, path.wireName?.trim() || path.id])
   );
-  for (const cableLabel of snapshot.cableLabels ?? []) {
-    if (!cableLabel.pathId || !sectionNameByPathId.has(cableLabel.pathId)) {
-      continue;
+  const snappedCableLabels = (snapshot.cableLabels ?? []).filter(
+    (cableLabel) => Boolean(cableLabel.pathId && sectionNameByPathId.has(cableLabel.pathId))
+  );
+  if (snappedCableLabels.length > 0) {
+    const bundleDiameters = computeSectionBundleDiameters(snapshot, lookup);
+    const activeLabelCatalog = (lookup.listByCategory?.("label") ?? [])
+      .filter((part) => part.isActive)
+      .map((part) => ({
+        id: part.id,
+        category: part.category,
+        family: part.family,
+        partNumber: part.partNumber,
+        description: part.description,
+        isActive: part.isActive,
+        attributes: part.attributes as unknown as Record<string, unknown>
+      }));
+    for (const cableLabel of snappedCableLabels) {
+      const pathId = cableLabel.pathId!;
+      const sectionRef = sectionNameByPathId.get(pathId) ?? pathId;
+      const bundleDiameterIn = bundleDiameters.get(pathId) ?? DEFAULT_EMPTY_BUNDLE_DIAMETER_IN;
+      const dynamicSelection =
+        activeLabelCatalog.length > 0
+          ? selectCableLabelForBundle({
+              bundleDiameterIn,
+              text: cableLabel.text,
+              labelStyle: cableLabel.labelStyle,
+              labels: activeLabelCatalog
+            })
+          : null;
+      const resolvedComponentId = dynamicSelection?.selected?.id ?? cableLabel.labelComponentId?.trim();
+      const labelPartNumber =
+        dynamicSelection?.selected?.partNumber ??
+        cableLabel.labelPartNumber?.trim() ??
+        resolvedComponentId;
+
+      if (!labelPartNumber) {
+        upsertAggregate(aggregates, {
+          category: "label",
+          partNumber: `(unresolved-label:${sectionRef})`,
+          description: `Cable label on ${sectionRef} has no matching size`,
+          quantity: 1,
+          unit: "ea",
+          resolution: "not_found",
+          designRef: `section:${sectionRef}`,
+          notes: cableLabel.labelStyle
+            ? `No matching ${cableLabel.labelStyle} label for section bundle diameter`
+            : "No matching label for section bundle diameter"
+        });
+        continue;
+      }
+
+      const component = resolveComponent(lookup, {
+        libraryComponentId: resolvedComponentId,
+        partNumber: labelPartNumber,
+        categories: "label"
+      });
+      upsertAggregate(aggregates, {
+        category: "label",
+        partNumber: component?.partNumber ?? labelPartNumber,
+        description: component?.description ?? `Label ${labelPartNumber}`,
+        family: component?.family,
+        quantity: 1,
+        unit: "ea",
+        resolution: resolutionFor(component),
+        libraryComponentId: component?.id ?? resolvedComponentId,
+        designRef: `section:${sectionRef}`
+      });
     }
-    const labelPartNumber = cableLabel.labelPartNumber?.trim() || cableLabel.labelComponentId?.trim();
-    if (!labelPartNumber) {
-      continue;
-    }
-    const component = resolveComponent(lookup, {
-      libraryComponentId: cableLabel.labelComponentId,
-      partNumber: labelPartNumber,
-      categories: "label"
-    });
-    const sectionRef = sectionNameByPathId.get(cableLabel.pathId) ?? cableLabel.pathId;
-    upsertAggregate(aggregates, {
-      category: "label",
-      partNumber: component?.partNumber ?? labelPartNumber,
-      description: component?.description ?? `Label ${labelPartNumber}`,
-      family: component?.family,
-      quantity: 1,
-      unit: "ea",
-      resolution: resolutionFor(component),
-      libraryComponentId: component?.id ?? cableLabel.labelComponentId,
-      designRef: `section:${sectionRef}`
-    });
   }
 
   const lines = Array.from(aggregates.values())

@@ -578,6 +578,36 @@ export function cableLabelCanvasPosition(
  * text always stays right-side-up) matching the cable leg beneath `label`.
  * Unsnapped labels stay horizontal (`0`).
  */
+export const CABLE_LABEL_BOX_WIDTH_PX = 44;
+export const CABLE_LABEL_BOX_HEIGHT_PX = 14;
+const CABLE_LABEL_INNER_WIDTH_PX = 36;
+const CABLE_LABEL_INNER_HEIGHT_PX = 10;
+const CABLE_LABEL_BASE_FONT_PX = 7;
+const CABLE_LABEL_CHAR_WIDTH_RATIO = 0.615;
+const CABLE_LABEL_LINE_HEIGHT_RATIO = 1.1;
+
+/**
+ * Scale factor in (0, 1] so wrapped label text fits cleanly inside the fixed
+ * on-canvas cable label box without growing the box dimensions.
+ */
+export function cableLabelTextScale(displayText: string): number {
+  const trimmed = displayText;
+  if (!trimmed) {
+    return 1;
+  }
+  const lines = trimmed.split("\n");
+  const lineCount = Math.max(1, lines.length);
+  const maxChars = Math.max(1, ...lines.map((line) => line.length));
+  const estimatedWidth = maxChars * CABLE_LABEL_BASE_FONT_PX * CABLE_LABEL_CHAR_WIDTH_RATIO;
+  const estimatedHeight = lineCount * CABLE_LABEL_BASE_FONT_PX * CABLE_LABEL_LINE_HEIGHT_RATIO;
+  const scale = Math.min(
+    1,
+    CABLE_LABEL_INNER_WIDTH_PX / Math.max(1, estimatedWidth),
+    CABLE_LABEL_INNER_HEIGHT_PX / Math.max(1, estimatedHeight)
+  );
+  return Number(Math.max(0.25, scale).toFixed(4));
+}
+
 export function cableLabelCanvasAngle(
   label: Pick<CableLabel, "pathId">,
   segments: readonly CanvasCableSegment[]

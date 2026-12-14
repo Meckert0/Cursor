@@ -13,6 +13,7 @@ import {
   bundleDiameterInches,
   cableLabelCanvasAngle,
   cableLabelCanvasPosition,
+  cableLabelTextScale,
   formatBundleDiameterLabel,
   formatCableSectionCanvasLabel,
   formatConnectorPinsLabel,
@@ -944,5 +945,11 @@ describe("cable-canvas-utils", () => {
     expect(
       cableLabelCanvasAngle({ pathId: "up" }, [{ id: "up", x1: 50, y1: 200, x2: 50, y2: 0 }])
     ).toBeCloseTo(90);
+
+    // Fixed-size canvas label scales longer/multi-line text down cleanly without growing the box
+    expect(cableLabelTextScale("")).toBe(1);
+    expect(cableLabelTextScale("CBL-01")).toBe(1);
+    expect(cableLabelTextScale("CBL-01A\nPWR")).toBeLessThan(1);
+    expect(cableLabelTextScale("POWER-FEED-1234")).toBeLessThan(1);
   });
 });

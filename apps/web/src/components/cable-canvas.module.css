@@ -632,10 +632,10 @@
   position: absolute;
   transform: translate(-50%, -50%);
   z-index: 2;
-  min-width: 20px;
-  min-height: 11px;
-  max-width: 110px;
-  padding: 1px 4px;
+  width: 44px;
+  height: 14px;
+  box-sizing: border-box;
+  padding: 1px 3px;
   border: 1px solid #d97706;
   border-radius: 2px;
   background: #fef9c3;
@@ -647,6 +647,7 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  overflow: hidden;
   box-shadow: 0 1px 2px rgba(15, 23, 42, 0.14);
 }
 
@@ -667,12 +668,13 @@
 
 .cableMarkerTagText {
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  font-size: 7.5px;
+  font-size: 7px;
   font-weight: 600;
   line-height: 1.1;
   color: #0f172a;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
+  white-space: pre;
+  display: inline-block;
+  transform-origin: center center;
 }
 
 .labelEditorPanel {

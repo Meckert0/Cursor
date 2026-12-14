@@ -16,6 +16,7 @@ import {
   buildCableSectionMaterials,
   CABLE_MATERIAL_LABELS,
   formatMaterialLength,
+  totalCableLabels,
   totalCableSectionMaterials
 } from "@/lib/cable-section-materials";
 import type { ContactCompatRow, ContactRelationshipRow } from "@/lib/connector-contact-groups";
@@ -123,6 +124,10 @@ export function DetailsSummary({
     [uniqueWireSections, bundleDiameterBySection, sleeveCatalog]
   );
   const materialTotals = useMemo(() => totalCableSectionMaterials(materialSections), [materialSections]);
+  const labelTotals = useMemo(
+    () => totalCableLabels({ sections: materialSections, cableLabels, labelCatalog }),
+    [cableLabels, labelCatalog, materialSections]
+  );
 
   return (
     <div className={styles.summaryGrid}>
@@ -202,6 +207,30 @@ export function DetailsSummary({
             <li>Wire braid total: {formatMaterialLength(materialTotals.byMaterial.wire_braid)}</li>
             <li><strong>Total material length: {formatMaterialLength(materialTotals.materialLengthIn)}</strong></li>
           </ul>
+        </div>
+        <div className={styles.materialTotals} data-testid="details-labels-totals">
+          <h4>Labels</h4>
+          {labelTotals.totalCount === 0 ? (
+            <ul aria-label="Label totals by part number">
+              <li>No labels yet.</li>
+            </ul>
+          ) : (
+            <>
+              <ul aria-label="Label totals by part number">
+                {labelTotals.parts.map((part) => (
+                  <li key={`${part.partNumber ?? "unresolved"}:${part.labelStyle ?? ""}`}>
+                    {part.partNumber
+                      ? `${part.partNumber}${part.labelStyle ? ` (${part.labelStyle})` : ""}`
+                      : "(unresolved size)"}
+                    : {part.count} ea
+                  </li>
+                ))}
+              </ul>
+              <ul aria-label="Overall label totals" className={styles.lengthTotals}>
+                <li><strong>Total labels: {labelTotals.totalCount} ea</strong></li>
+              </ul>
+            </>
+          )}
         </div>
       </section>
         <section className={styles.summaryPanel}>

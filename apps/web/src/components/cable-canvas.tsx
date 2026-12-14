@@ -2295,7 +2295,6 @@ export function CableCanvas({
           const angleDeg = cableLabelCanvasAngle(label, paths);
           const selection = labelSelectionById.get(label.id);
           const resolvedPartNumber = selection?.selected?.partNumber ?? label.labelPartNumber;
-          const resolvedStyle = selection?.selected?.labelStyle ?? label.labelStyle;
           const displayText = selection?.selected
             ? selection.wrappedLines.join("\n")
             : label.text;
@@ -2344,15 +2343,7 @@ export function CableCanvas({
                 setSelectedEntity({ type: "cableLabel", id: label.id });
               }}
             >
-              <span className={styles.cableMarkerTagHeader}>
-                <span>{resolvedPartNumber ? `P/N ${resolvedPartNumber}` : isSnapped ? "No match" : "Label"}</span>
-                {resolvedStyle ? <span>{resolvedStyle}</span> : !isSnapped ? <span>Drag to cable</span> : null}
-              </span>
-              {displayText ? (
-                <span className={styles.cableMarkerTagText}>{displayText}</span>
-              ) : (
-                <span className={styles.cableMarkerTagPlaceholder}>Empty text</span>
-              )}
+              <span className={styles.cableMarkerTagText}>{displayText || "\u00A0"}</span>
             </button>
           );
         })}

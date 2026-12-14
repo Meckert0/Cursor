@@ -493,10 +493,12 @@ describe("CableCanvas cable sections", () => {
     expect(marker).toHaveAttribute("data-snapped-path", "p1");
     expect(marker.style.left).not.toBe(leftBeforeSlide);
 
-    // Typing <= 6 chars stays on 424120
+    // Typing <= 6 chars stays on 424120 and renders only the label text on the canvas
     const textarea = screen.getByLabelText("Label text");
     fireEvent.change(textarea, { target: { value: "CBL-01" } });
     expect(screen.getByTestId("cable-label-part-number")).toHaveTextContent("Auto P/N: 424120 (Wraptor)");
+    expect(marker).toHaveTextContent(/^CBL-01$/);
+    expect(marker).not.toHaveTextContent(/424120|Wraptor|P\/N/);
 
     // Typing 7 chars upgrades to 424122 (3x9)
     fireEvent.change(textarea, { target: { value: "CBL-01A" } });

@@ -403,4 +403,31 @@ describe("connector contact groups", () => {
       { kind: "module", designator: "J1", partNumber: "MOD-A" }
     ]);
   });
+
+  it("keeps renamed slot modules grouped directly underneath their parent frame", () => {
+    const entries = buildConnectorModuleEntries({
+      connectors: [
+        { id: "c0", reference: "A1", partNumber: "MOD-0", pins: [] },
+        {
+          id: "c1",
+          reference: "J2",
+          partNumber: "ITA-2",
+          pins: [],
+          slots: [
+            { slotId: "A", reference: "AUX1", partNumber: "MOD-A", pins: [] },
+            { slotId: "B", reference: "Z9", partNumber: "MOD-B", pins: [] }
+          ]
+        },
+        { id: "c2", reference: "J3", partNumber: "MOD-3", pins: [] }
+      ],
+      connectorCatalog: []
+    });
+    expect(entries.map((entry) => `${entry.kind}:${entry.designator}`)).toEqual([
+      "module:A1",
+      "frame:J2",
+      "module:AUX1",
+      "module:Z9",
+      "module:J3"
+    ]);
+  });
 });

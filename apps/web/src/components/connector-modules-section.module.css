@@ -24,8 +24,21 @@
 }
 
 .module + .module {
-  border-top: 1px solid #e2e8f0;
-  padding-top: 6px;
+  border-top: 1px solid #cbd5e1;
+  padding-top: 8px;
+  margin-top: 2px;
+}
+
+.frameSubpart {
+  margin-left: 14px;
+  padding-left: 10px;
+  border-left: 2px solid #cbd5e1;
+}
+
+.module + .frameSubpart {
+  border-top: 1px dashed #e2e8f0;
+  padding-top: 4px;
+  margin-top: 0;
 }
 
 .module h4 {

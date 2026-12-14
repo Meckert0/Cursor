@@ -35,8 +35,13 @@ function moduleFacts(entry: ConnectorModuleEntry): string[] {
 function ModuleBlock({ entry }: { entry: ConnectorModuleEntry }) {
   const facts = moduleFacts(entry);
   const label = entry.kind === "frame" ? `Frame ${entry.designator}` : `Module ${entry.designator}`;
+  const isFrameSubpart = Boolean(entry.frame);
   return (
-    <article className={styles.module} aria-label={label}>
+    <article
+      className={isFrameSubpart ? `${styles.module} ${styles.frameSubpart}` : styles.module}
+      aria-label={label}
+      data-frame-subpart={isFrameSubpart ? "true" : undefined}
+    >
       <h4>
         <span className={styles.designator}>{entry.designator}</span>
         <span className={styles.partNumber}>{entry.partNumber || "No part selected"}</span>

@@ -119,6 +119,7 @@ describe("ConnectorModulesSection", () => {
       "Module J1B"
     ]);
     const frame = within(articles[0]);
+    expect(articles[0]).not.toHaveAttribute("data-frame-subpart");
     expect(frame.getByText("410123101")).toBeInTheDocument();
     expect(frame.getByText("Frame")).toBeInTheDocument();
     expect(frame.getByText("iCon 2-slot ITA frame")).toBeInTheDocument();
@@ -127,6 +128,8 @@ describe("ConnectorModulesSection", () => {
     expect(frame.queryByText("No compatible contacts.")).not.toBeInTheDocument();
 
     const slotA = within(articles[1]);
+    expect(articles[1]).toHaveAttribute("data-frame-subpart", "true");
+    expect(articles[2]).toHaveAttribute("data-frame-subpart", "true");
     expect(slotA.getByText("MOD-A")).toBeInTheDocument();
     expect(slotA.getByText("BS-A")).toBeInTheDocument();
     expect(slotA.getByText("SR-A")).toBeInTheDocument();

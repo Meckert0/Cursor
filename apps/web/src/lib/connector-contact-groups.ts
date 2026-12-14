@@ -630,10 +630,14 @@ export function buildConnectorModuleEntries(input: {
     return [frameEntry, ...slotEntries];
   });
 
-  return entries.sort(
-    (left, right) =>
-      POSITION_COLLATOR.compare(left.designator, right.designator) ||
+  return entries.sort((left, right) => {
+    const leftGroup = left.frame?.reference ?? left.designator;
+    const rightGroup = right.frame?.reference ?? right.designator;
+    return (
+      POSITION_COLLATOR.compare(leftGroup, rightGroup) ||
       (left.kind === right.kind ? 0 : left.kind === "frame" ? -1 : 1) ||
+      POSITION_COLLATOR.compare(left.designator, right.designator) ||
       left.key.localeCompare(right.key)
-  );
+    );
+  });
 }

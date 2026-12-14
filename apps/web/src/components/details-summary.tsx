@@ -228,19 +228,21 @@ export function DetailsSummary({
         </ul>
         <div className={styles.materialTotals}>
           <h4>Cable section totals</h4>
-          <ul aria-label="Material totals by part number">
+          <ul aria-label="Cable section length totals">
+            <li>Total cable length: {formatMaterialLength(materialTotals.cableLengthIn)}</li>
+            <li>Expandable sleeving total: {formatMaterialLength(materialTotals.byMaterial.expandable_sleeving)}</li>
+            <li>Wire braid total: {formatMaterialLength(materialTotals.byMaterial.wire_braid)}</li>
+            <li>Shrink tubing total: {formatMaterialLength(materialTotals.byMaterial.shrink_tubing)}</li>
+          </ul>
+          <ul
+            aria-label="Material totals by part number"
+            className={materialTotals.parts.length > 0 ? styles.partBreakdown : undefined}
+          >
             {materialTotals.parts.map((part) => (
               <li key={`${part.kind}:${part.partNumber}`}>
                 {CABLE_MATERIAL_LABELS[part.kind]} {part.partNumber ?? "(unresolved size)"}: {formatMaterialLength(part.lengthIn)}
               </li>
             ))}
-          </ul>
-          <ul aria-label="Cable section length totals" className={styles.lengthTotals}>
-            <li>Total cable length: {formatMaterialLength(materialTotals.cableLengthIn)}</li>
-            <li>Expandable sleeving total: {formatMaterialLength(materialTotals.byMaterial.expandable_sleeving)}</li>
-            <li>Wire braid total: {formatMaterialLength(materialTotals.byMaterial.wire_braid)}</li>
-            <li>Shrink tubing total: {formatMaterialLength(materialTotals.byMaterial.shrink_tubing)}</li>
-            <li><strong>Total material length: {formatMaterialLength(materialTotals.materialLengthIn)}</strong></li>
           </ul>
         </div>
         <div className={styles.materialTotals} data-testid="details-labels-totals">
@@ -250,21 +252,16 @@ export function DetailsSummary({
               <li>No labels yet.</li>
             </ul>
           ) : (
-            <>
-              <ul aria-label="Label totals by part number">
-                {labelTotals.parts.map((part) => (
-                  <li key={`${part.partNumber ?? "unresolved"}:${part.labelStyle ?? ""}`}>
-                    {part.partNumber
-                      ? `${part.partNumber}${part.labelStyle ? ` (${part.labelStyle})` : ""}`
-                      : "(unresolved size)"}
-                    : {part.count} ea
-                  </li>
-                ))}
-              </ul>
-              <ul aria-label="Overall label totals" className={styles.lengthTotals}>
-                <li><strong>Total labels: {labelTotals.totalCount} ea</strong></li>
-              </ul>
-            </>
+            <ul aria-label="Label totals by part number">
+              {labelTotals.parts.map((part) => (
+                <li key={`${part.partNumber ?? "unresolved"}:${part.labelStyle ?? ""}`}>
+                  {part.partNumber
+                    ? `${part.partNumber}${part.labelStyle ? ` (${part.labelStyle})` : ""}`
+                    : "(unresolved size)"}
+                  : {part.count} ea
+                </li>
+              ))}
+            </ul>
           )}
         </div>
       </section>

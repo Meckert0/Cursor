@@ -71,11 +71,14 @@ describe("DetailsSummary", () => {
     expect(screen.getByText("Expandable sleeving: 875010 (12 in)")).toBeInTheDocument();
     expect(screen.getByText("Wire braid: 875012 (12 in)")).toBeInTheDocument();
     expect(screen.getByText("Breakout jx: bundle dia 0.3465 in")).toBeInTheDocument();
-    expect(screen.getByLabelText("Material totals by part number")).toHaveTextContent("Expandable sleeving 875010: 18 in");
-    expect(screen.getByLabelText("Material totals by part number")).toHaveTextContent("Shrink tubing 875000: 8 in");
+    const lengthTotalsList = screen.getByLabelText("Cable section length totals");
+    const partTotalsList = screen.getByLabelText("Material totals by part number");
+    expect(lengthTotalsList.compareDocumentPosition(partTotalsList) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(partTotalsList).toHaveTextContent("Expandable sleeving 875010: 18 in");
+    expect(partTotalsList).toHaveTextContent("Shrink tubing 875000: 8 in");
     expect(screen.getByText("Total cable length: 18 in")).toBeInTheDocument();
     expect(screen.getByText("Shrink tubing total: 8 in")).toBeInTheDocument();
-    expect(screen.getByText("Total material length: 38 in")).toBeInTheDocument();
+    expect(screen.queryByText(/Total material length/i)).not.toBeInTheDocument();
 
     rerender(
       <DetailsSummary revisionId="live-materials" snapshot={snapshot} connectors={connectors} junctions={junctions}
@@ -85,7 +88,7 @@ describe("DetailsSummary", () => {
     expect(screen.getByLabelText("Material totals by part number")).toHaveTextContent("Expandable sleeving 875010: 26 in");
     expect(screen.getByText("Total cable length: 26 in")).toBeInTheDocument();
     expect(screen.getByText("Shrink tubing total: 8 in")).toBeInTheDocument();
-    expect(screen.getByText("Total material length: 54 in")).toBeInTheDocument();
+    expect(screen.queryByText(/Total material length/i)).not.toBeInTheDocument();
   });
 
   it("shows module part numbers, a blank bundle diameter, and connector names on endpoint totals", () => {
@@ -387,7 +390,7 @@ describe("DetailsSummary", () => {
     expect(screen.getByText("Total cable length: 24 in")).toBeInTheDocument();
     expect(screen.getByText("Expandable sleeving total: 18 in")).toBeInTheDocument();
     expect(screen.getByText("Shrink tubing total: 8 in")).toBeInTheDocument();
-    expect(screen.getByText("Total material length: 26 in")).toBeInTheDocument();
+    expect(screen.queryByText(/Total material length/i)).not.toBeInTheDocument();
   });
 
   it("displays snapped cable leg labels with resolved part numbers in DetailsSummary", () => {
@@ -472,7 +475,7 @@ describe("DetailsSummary", () => {
     const labelsSection = screen.getByTestId("details-labels-totals");
     expect(labelsSection).toHaveTextContent("Labels");
     expect(labelsSection).toHaveTextContent("424122 (Wraptor): 1 ea");
-    expect(labelsSection).toHaveTextContent("Total labels: 1 ea");
+    expect(labelsSection).not.toHaveTextContent(/Total labels/i);
   });
 
   it("shows 4 in shrink tubing for i-Series ITA cable clamps and 2 in for vendor connectors in Cable section totals", () => {
@@ -517,6 +520,6 @@ describe("DetailsSummary", () => {
     expect(screen.getByText("Shrink tubing: 875000 (6 in)")).toBeInTheDocument();
     expect(screen.getByLabelText("Material totals by part number")).toHaveTextContent("Shrink tubing 875000: 6 in");
     expect(screen.getByText("Shrink tubing total: 6 in")).toBeInTheDocument();
-    expect(screen.getByText("Total material length: 30 in")).toBeInTheDocument();
+    expect(screen.queryByText(/Total material length/i)).not.toBeInTheDocument();
   });
 });

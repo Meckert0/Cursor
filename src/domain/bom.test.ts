@@ -663,3 +663,139 @@ test("buildBom dynamically resolves snapped cableLabels even when labelPartNumbe
   assert.equal(line424122.resolution, "resolved");
   assert.deepEqual(line424122.designRefs, ["section:section1"]);
 });
+
+test("buildBom rolls up shrink tubing lengths using default 2 in, 4 in i-Series/G-Series cable clamps, and 4 in breakout junctions", () => {
+  const revision: Revision = {
+    id: "rev-tubing",
+    designId: "design-tubing",
+    revisionNumber: 1,
+    createdBy: "user-a",
+    createdAt: "2026-01-01T00:00:00.000Z",
+    rulesetVersion: "rules-2026.03",
+    libraryVersion: "lib-2026.03.1",
+    snapshot: {
+      connectors: [
+        {
+          id: "c1",
+          reference: "J1",
+          partNumber: "410123101",
+          libraryComponentId: "frm-icon-ita",
+          pins: [{ id: "A:1", number: "1" }],
+          slots: [
+            {
+              slotId: "A",
+              reference: "J1",
+              partNumber: "510161101",
+              libraryComponentId: "mod-icon",
+              pins: [{ id: "1", number: "1" }]
+            }
+          ]
+        },
+        {
+          id: "c2",
+          reference: "J2",
+          partNumber: "DB25-P",
+          libraryComponentId: "mod-dsub",
+          pins: [{ id: "1", number: "1" }]
+        },
+        {
+          id: "c3",
+          reference: "J3",
+          partNumber: "G12-ITA",
+          libraryComponentId: "frm-g12-ita",
+          pins: [{ id: "A:1", number: "1" }],
+          slots: [
+            {
+              slotId: "A",
+              reference: "J3",
+              partNumber: "G-MOD",
+              libraryComponentId: "mod-g",
+              pins: [{ id: "1", number: "1" }]
+            }
+          ]
+        }
+      ],
+      junctions: [{ id: "jx", location: { x: 100, y: 100 }, label: "JX1" }],
+      paths: [
+        { id: "p-trunk", wireName: "section1", fromConnectorId: "c1", toConnectorId: "jx", pathType: "cable", length: 18, sleeving: "expandable_sleeving" },
+        { id: "p-leg1", wireName: "section2", fromConnectorId: "jx", toConnectorId: "c2", pathType: "cable", length: 10, sleeving: "expandable_sleeving" },
+        { id: "p-leg2", wireName: "section3", fromConnectorId: "jx", toConnectorId: "c3", pathType: "cable", length: 10, sleeving: "wire_braid_under_expandable_sleeving" },
+        { id: "w1", runNumber: 1, fromConnectorId: "c1", toConnectorId: "c2", pathType: "wire", wirelistManaged: true, length: 28, wireComponentId: "w-heavy", wirePartNumber: "W-HEAVY" },
+        { id: "w2", runNumber: 2, fromConnectorId: "c1", toConnectorId: "c3", pathType: "wire", wirelistManaged: true, length: 28, wireComponentId: "w-heavy", wirePartNumber: "W-HEAVY" }
+      ],
+      pinMappings: [],
+      bundles: [],
+      annotations: []
+    }
+  };
+
+  // Trunk carries two 0.7 in wires -> D = 1.155 * sqrt(0.49 + 0.49) = 1.143 in -> 875001
+  // Each branch carries one 0.7 in wire -> D = 1.155 * 0.7 = 0.8085 in -> 875000
+  const lookup = createLibraryLookup([
+    makePart({ id: "frm-icon-ita", category: "frame", family: "iCon", partNumber: "410123101", partType: "ITA", side: "ITA", description: "iCon ITA", attributes: { moduleCapacity: 1, slotIds: ["A"] } }),
+    makePart({ id: "mod-icon", category: "module", family: "iCon", partNumber: "510161101", side: "ITA", description: "iCon module", attributes: { pinIds: ["1"] } }),
+    makePart({ id: "mod-dsub", category: "module", family: "DSUB", partNumber: "DB25-P", description: "D-Sub", attributes: { pinIds: ["1"] } }),
+    makePart({ id: "frm-g12-ita", category: "frame", family: "G12", partNumber: "G12-ITA", partType: "ITA", side: "ITA", description: "G12 ITA", attributes: { moduleCapacity: 1, slotIds: ["A"] } }),
+    makePart({ id: "mod-g", category: "module", family: "G12", partNumber: "G-MOD", side: "ITA", description: "G12 module", attributes: { pinIds: ["1"] } }),
+    makePart({ id: "w-heavy", category: "wire", family: "Teflon", partNumber: "W-HEAVY", description: "Heavy wire", attributes: { awg: "2", color: "black", overallDia: 0.7 } }),
+    makePart({ id: "tube-sm", category: "sleeve-tube-braid", family: "shrink_tubing", partNumber: "875000", description: "Shrink tubing <= 1 in", attributes: { sizeRanges: [{ minDia: 0, maxDia: 1, minInclusive: true }] } }),
+    makePart({ id: "tube-lg", category: "sleeve-tube-braid", family: "shrink_tubing", partNumber: "875001", description: "Shrink tubing > 1 and <= 2 in", attributes: { sizeRanges: [{ minDia: 1, maxDia: 2, minInclusive: false }] } })
+  ]);
+
+  const bom = buildBom(revision, lookup);
+  assert.equal(bom.summary.unresolved, 0);
+
+  // 875001: 4 in at J1 (iCon ITA) + 4 in at JX1 (breakout max dia 1.143 in) = 8 in
+  const largeTubing = bom.lines.find((line) => line.category === "sleeve-tube-braid" && line.partNumber === "875001");
+  assert.ok(largeTubing);
+  assert.equal(largeTubing.quantity, 8);
+  assert.equal(largeTubing.unit, "in");
+  assert.equal(largeTubing.resolution, "resolved");
+  assert.deepEqual(largeTubing.designRefs, ["junction:JX1", "section:section1"]);
+
+  // 875000: 2 in at J2 (D-Sub) + 4 in at J3 (G12 ITA) = 6 in
+  const smallTubing = bom.lines.find((line) => line.category === "sleeve-tube-braid" && line.partNumber === "875000");
+  assert.ok(smallTubing);
+  assert.equal(smallTubing.quantity, 6);
+  assert.equal(smallTubing.unit, "in");
+  assert.equal(smallTubing.resolution, "resolved");
+  assert.deepEqual(smallTubing.designRefs, ["section:section2", "section:section3"]);
+});
+
+test("buildBom flags shrink tubing as unresolved when wire diameter is unavailable", () => {
+  const revision: Revision = {
+    id: "rev-tubing-unresolved",
+    designId: "design-tubing",
+    revisionNumber: 1,
+    createdBy: "user-a",
+    createdAt: "2026-01-01T00:00:00.000Z",
+    rulesetVersion: "rules-2026.03",
+    libraryVersion: "lib-2026.03.1",
+    snapshot: {
+      connectors: [
+        { id: "c1", reference: "J1", partNumber: "DB25", libraryComponentId: "mod-1", pins: [{ id: "1", number: "1" }] },
+        { id: "c2", reference: "J2", partNumber: "DB25", libraryComponentId: "mod-1", pins: [{ id: "1", number: "1" }] }
+      ],
+      junctions: [],
+      paths: [
+        { id: "p1", wireName: "section1", fromConnectorId: "c1", toConnectorId: "c2", pathType: "cable", length: 12, sleeving: "expandable_sleeving" },
+        { id: "w1", runNumber: 1, fromConnectorId: "c1", toConnectorId: "c2", pathType: "wire", wirelistManaged: true, length: 12, wireComponentId: "w-nodia", wirePartNumber: "NO-DIA" }
+      ],
+      pinMappings: [],
+      bundles: [],
+      annotations: []
+    }
+  };
+  const lookup = createLibraryLookup([
+    makePart({ id: "mod-1", category: "module", family: "DSUB", partNumber: "DB25", description: "D-Sub", attributes: { pinIds: ["1"] } }),
+    makePart({ id: "w-nodia", category: "wire", family: "Teflon", partNumber: "NO-DIA", description: "Wire without dia", attributes: { awg: "22", color: "white" } }),
+    makePart({ id: "tube-sm", category: "sleeve-tube-braid", family: "shrink_tubing", partNumber: "875000", description: "Shrink tubing <= 1 in", attributes: { sizeRanges: [{ minDia: 0, maxDia: 1, minInclusive: true }] } })
+  ]);
+  const bom = buildBom(revision, lookup);
+  const tubingLine = bom.lines.find((line) => line.partNumber === "shrink_tubing");
+  assert.ok(tubingLine);
+  assert.equal(tubingLine.quantity, 4);
+  assert.equal(tubingLine.unit, "in");
+  assert.equal(tubingLine.resolution, "not_found");
+  assert.match(tubingLine.notes ?? "", /diameter unavailable/i);
+});

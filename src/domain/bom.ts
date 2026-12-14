@@ -3,6 +3,7 @@ import { isSleeveTubeBraidPart, isWirePart } from "./library.js";
 import { selectCableLabelForBundle } from "./cable-label-selection.js";
 import { isFrameHousingConnector, isSlotPopulated, slotModuleName } from "./connector-frames.js";
 import { isCableSectionPath, isWireRunPath, pinMappedPathIds } from "./path-roles.js";
+import { calculateHarnessShrinkTubing, computeCableSectionBundleDiameters } from "./tubing-rules.js";
 import type { DesignSnapshot, Revision } from "./types.js";
 
 export type BomResolution = "resolved" | "not_found" | "inactive" | "unreviewed";
@@ -802,6 +803,102 @@ export function buildBom(revision: Revision, lookup: LibraryLookup): BomResult {
         resolution: resolutionFor(component),
         libraryComponentId: component?.id ?? resolvedComponentId,
         designRef: `section:${sectionRef}`
+      });
+    }
+  }
+
+  const mappedPathIds = pinMappedPathIds(snapshot.pinMappings);
+  const cablePaths = snapshot.paths.filter((path) => isCableSectionPath(path, mappedPathIds));
+  if (cablePaths.some((path) => path.sleeving && path.sleeving !== "none")) {
+    const wires = lookup.listByCategory?.("wire") ?? [];
+    const sleeves = lookup.listByCategory?.("sleeve-tube-braid") ?? [];
+    const endpointCatalog = [
+      ...(lookup.listByCategory?.("frame") ?? []),
+      ...(lookup.listByCategory?.("module") ?? []),
+      ...(lookup.listByCategory?.("backshell") ?? []),
+      ...(lookup.listByCategory?.("strain-relief") ?? [])
+    ];
+    const bundleDiameters = computeCableSectionBundleDiameters({
+      snapshot,
+      wireCatalog: wires,
+      resolveWire: (wire) =>
+        resolveComponent(lookup, {
+          libraryComponentId: wire.wireComponentId,
+          partNumber: wire.wirePartNumber,
+          categories: "wire"
+        })
+    });
+    const cableSections = cablePaths.map((path) => ({
+      pathId: path.id,
+      wireName: path.wireName?.trim() || path.id,
+      fromNodeId: path.fromConnectorId,
+      toNodeId: path.toConnectorId,
+      sleeving: path.sleeving ?? "none"
+    }));
+    const tubingPlan = calculateHarnessShrinkTubing({
+      connectors: snapshot.connectors,
+      junctions: snapshot.junctions,
+      cableSections,
+      bundleDiameters,
+      sleeveCatalog: sleeves,
+      endpointCatalog
+    });
+    const emitShrinkTubingLine = (entry: {
+      lengthIn: number;
+      bundleDiameterIn: number | null;
+      part: { id: string; partNumber: string } | null;
+      designRef: string;
+    }) => {
+      const component = entry.part
+        ? resolveComponent(lookup, {
+            libraryComponentId: entry.part.id,
+            partNumber: entry.part.partNumber,
+            categories: "sleeve-tube-braid"
+          })
+        : undefined;
+      if (component) {
+        upsertAggregate(aggregates, {
+          category: "sleeve-tube-braid",
+          partNumber: component.partNumber,
+          description: component.description,
+          family: component.family,
+          quantity: entry.lengthIn,
+          unit: "in",
+          resolution: resolutionFor(component),
+          libraryComponentId: component.id,
+          designRef: entry.designRef
+        });
+      } else {
+        upsertAggregate(aggregates, {
+          category: "sleeving",
+          partNumber: "shrink_tubing",
+          description: "Shrink tubing",
+          family: "shrink_tubing",
+          quantity: entry.lengthIn,
+          unit: "in",
+          resolution: "not_found",
+          designRef: entry.designRef,
+          notes:
+            entry.bundleDiameterIn === null
+              ? "Bundle diameter unavailable; unable to select shrink tubing part number"
+              : "No shrink_tubing library part matches this bundle diameter"
+        });
+      }
+    };
+    for (const sectionTubing of tubingPlan.bySection.values()) {
+      emitShrinkTubingLine({
+        lengthIn: sectionTubing.lengthIn,
+        bundleDiameterIn: sectionTubing.bundleDiameterIn,
+        part: sectionTubing.part,
+        designRef: `section:${sectionTubing.wireName}`
+      });
+    }
+    for (const junctionTubing of tubingPlan.junctions) {
+      emitShrinkTubingLine({
+        lengthIn: junctionTubing.lengthIn,
+        bundleDiameterIn: junctionTubing.bundleDiameterIn,
+        part: junctionTubing.part,
+        designRef: `junction:${junctionTubing.label}`
       });
     }
   }

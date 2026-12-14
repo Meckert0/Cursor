@@ -64,7 +64,7 @@ describe("cable section material totals", () => {
       wireRuns: [], wireCatalog: []
     });
     const rows = buildCableSectionMaterials({ sections, bundleDiameters, sleeveCatalog });
-    expect(rows.map(row => row.bundleDiameterIn)).toEqual([0, 0, 0, 0]);
+    expect(rows.map(row => row.bundleDiameterIn)).toEqual([0.001, 0.001, 0.001, 0.001]);
     expect(rows.map(row => row.materials.map(material => material.part?.partNumber))).toEqual([["875010"], ["875010", "875012"], [], ["875010"]]);
     expect(totalCableSectionMaterials(rows)).toEqual({
       cableLengthIn: 23,

@@ -187,8 +187,9 @@ function resolveEndpointNodeId(
 /**
  * Bundle diameter, in inches, for each cable section.
  * A wirelist wire is carried by every cable section on the route between its
- * endpoints. Sections with no routed wires use zero as a placeholder; sections
- * with a wire missing its positive database diameter stay null.
+ * endpoints. Sections with no routed wires start at a tiny non-zero placeholder
+ * (`0.001 in`) so labels and sleeving show up before the wirelist is filled out;
+ * sections with a wire missing its positive database diameter stay null.
  */
 export function cableSectionBundleDiameters(input: {
   connectors: Snapshot["connectors"];

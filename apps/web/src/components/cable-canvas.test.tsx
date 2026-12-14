@@ -230,7 +230,7 @@ describe("CableCanvas cable sections", () => {
     const details = carried.querySelector(`.${styles.cableLabelDetails}`) as HTMLElement;
     expect(within(details).getByText("section1")).toBeInTheDocument();
     expect(details).toHaveTextContent(carriedDiameter);
-    expect(empty).toHaveAccessibleName("section2 - 8 in | no sleeving | bundle dia 0 in");
+    expect(empty).toHaveAccessibleName("section2 - 8 in | no sleeving | bundle dia 0.001 in");
     expect(carried).toHaveStyle({ left: "180px", top: "68px" });
     expect(empty).toHaveStyle({ left: "380px", top: "128px" });
     expect(carried.className).toContain(styles.cableLabel);
@@ -519,11 +519,13 @@ describe("CableCanvas cable sections", () => {
     fireEvent.change(textarea, { target: { value: "A1" } });
     expect(screen.getByTestId("cable-label-part-number")).toHaveTextContent("Auto P/N: 424120 (Wraptor)");
 
-    // Dragging onto diagonal p2 (from (280, 68) to (480, 188) => ~31 deg) rotates the label to match the cable
+    // Dragging onto diagonal p2 (no wirelist wires yet => 0.001 in starter diameter, ~31 deg)
+    // rotates the label to match the cable AND still resolves a label P/N before wirelist is filled out
     fireEvent.pointerDown(marker, { clientX: 230, clientY: 68 });
     fireEvent.pointerMove(window, { clientX: 380, clientY: 128 });
     fireEvent.pointerUp(window);
     expect(marker).toHaveAttribute("data-snapped-path", "p2");
+    expect(marker).toHaveAttribute("data-part-number", "424120");
     expect(marker).toHaveAttribute("data-angle-deg", "31");
     expect(marker.style.transform).toContain("rotate(");
   });

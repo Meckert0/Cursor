@@ -689,15 +689,18 @@ export function removeConnectorAndRelatedPaths(input: {
  * D = 1.155 × √(Σ d²), which is identical when every d is equal.
  */
 export const BUNDLE_DIAMETER_PACKING_FACTOR = 1.155;
+export const DEFAULT_EMPTY_BUNDLE_DIAMETER_IN = 0.001;
 
 /**
  * Diameter, in inches, of the wires that share one cable section.
- * Empty sections use a zero-diameter placeholder. Returns null when an assigned
- * wire is missing a positive overall diameter, so partial bundles are not sized.
+ * Empty sections start at a tiny non-zero placeholder (`0.001 in`) so labels
+ * and sleeving show up before the wirelist is filled out. Returns null when an
+ * assigned wire is missing a positive overall diameter, so partial bundles are
+ * not sized.
  */
 export function bundleDiameterInches(wireDiametersIn: Array<number | null | undefined>): number | null {
   if (wireDiametersIn.length === 0) {
-    return 0;
+    return DEFAULT_EMPTY_BUNDLE_DIAMETER_IN;
   }
   let sumOfSquares = 0;
   for (const value of wireDiametersIn) {

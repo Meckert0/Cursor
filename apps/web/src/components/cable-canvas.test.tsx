@@ -497,16 +497,22 @@ describe("CableCanvas cable sections", () => {
     const textarea = screen.getByLabelText("Label text");
     fireEvent.change(textarea, { target: { value: "CBL-01" } });
     expect(screen.getByTestId("cable-label-part-number")).toHaveTextContent("Auto P/N: 424120 (Wraptor)");
+    expect(textarea).toHaveAttribute("data-wrap-columns", "6");
+    expect(textarea.style.width).toBe("6.15ch");
     expect(marker).toHaveTextContent(/^CBL-01$/);
     expect(marker).not.toHaveTextContent(/424120|Wraptor|P\/N/);
 
-    // Typing 7 chars upgrades to 424122 (3x9)
+    // Typing 7 chars upgrades to 424122 (3x9) and widens textarea wrap column to 9ch
     fireEvent.change(textarea, { target: { value: "CBL-01A" } });
     expect(screen.getByTestId("cable-label-part-number")).toHaveTextContent("Auto P/N: 424122 (Wraptor)");
+    expect(textarea).toHaveAttribute("data-wrap-columns", "9");
+    expect(textarea.style.width).toBe("9.15ch");
 
     // Typing 28 chars upgrades to 271904 (2x14 = 28, largest in this test catalog)
     fireEvent.change(textarea, { target: { value: "A".repeat(28) } });
     expect(screen.getByTestId("cable-label-part-number")).toHaveTextContent("Auto P/N: 271904 (Shrink)");
+    expect(textarea).toHaveAttribute("data-wrap-columns", "14");
+    expect(textarea.style.width).toBe("14.15ch");
 
     // Typing beyond largest fitting label (28 chars) is capped at 28 chars
     fireEvent.change(textarea, { target: { value: "A".repeat(40) } });

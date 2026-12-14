@@ -252,6 +252,7 @@ export function CableCanvas({
   const [isDetailsOpen, setIsDetailsOpen] = useState(false);
   const { canUndo, canRedo, pushCheckpoint, undo, redo } = useCanvasHistory();
   const inlineLengthInputRef = useRef<HTMLInputElement | null>(null);
+  const labelTextareaRef = useRef<HTMLTextAreaElement | null>(null);
   const positionsRef = useRef(positions);
   const cableLabelsRef = useRef(cableLabels);
   const dragStartSnapshotRef = useRef<UndoSnapshot | null>(null);
@@ -2016,18 +2017,40 @@ export function CableCanvas({
             <div className={`${styles.detailPanel} ${styles.labelEditorPanel}`} data-testid="cable-label-editor">
               <label className={styles.labelTextField}>
                 Label text
-                <textarea
-                  className={styles.labelTextarea}
-                  rows={3}
-                  value={selectedCableLabel.text}
-                  disabled={readOnly}
-                  onChange={(event) => updateSelectedCableLabelText(event.target.value)}
-                  placeholder={
-                    selectedCableLabelSelection?.largest
-                      ? `Up to ${selectedCableLabelSelection.largest.maxLines} lines × ${selectedCableLabelSelection.largest.maxCharactersPerLine} chars/line`
-                      : "Drag label onto a cable leg to size automatically"
-                  }
-                />
+                <div
+                  className={styles.labelTextareaFrame}
+                  onClick={() => labelTextareaRef.current?.focus()}
+                >
+                  {(() => {
+                    const maxCharsPerLine = selectedCableLabelSelection?.selected?.maxCharactersPerLine ?? null;
+                    const wrapActive = Boolean(maxCharsPerLine && selectedCableLabel.text.length > 0);
+                    const wrappedLineCount = selectedCableLabelSelection?.wrappedLines.length ?? 0;
+                    return (
+                      <textarea
+                        ref={labelTextareaRef}
+                        className={`${styles.labelTextarea}${wrapActive ? ` ${styles.labelTextareaConstrained}` : ""}`}
+                        data-wrap-columns={maxCharsPerLine ? String(maxCharsPerLine) : ""}
+                        rows={Math.max(3, Math.min(9, wrappedLineCount || 3))}
+                        style={
+                          wrapActive && maxCharsPerLine
+                            ? {
+                                width: `${maxCharsPerLine + 0.15}ch`,
+                                ...(wrappedLineCount > 9 ? { overflowY: "auto" } : {})
+                              }
+                            : undefined
+                        }
+                        value={selectedCableLabel.text}
+                        disabled={readOnly}
+                        onChange={(event) => updateSelectedCableLabelText(event.target.value)}
+                        placeholder={
+                          selectedCableLabelSelection?.largest
+                            ? `Up to ${selectedCableLabelSelection.largest.maxLines} lines × ${selectedCableLabelSelection.largest.maxCharactersPerLine} chars/line`
+                            : "Drag label onto a cable leg to size automatically"
+                        }
+                      />
+                    );
+                  })()}
+                </div>
               </label>
               <label className={styles.labelStyleField}>
                 Label style

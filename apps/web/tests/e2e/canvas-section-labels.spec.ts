@@ -38,27 +38,28 @@ test("canvas section labels expand on hover and keyboard focus and preserve edit
 
   const label = page.getByTestId(/^cable-label-/);
   const sectionName = label.getByText("section1", { exact: true });
+  const noSleeving = label.getByText("no sleeving", { exact: true });
   const diameter = label.getByText("bundle dia 0.001 in", { exact: true });
   await expect(label).toHaveCount(1);
   await expect(label).toHaveAccessibleName("section1 - 0 in | no sleeving | bundle dia 0.001 in");
   await page.mouse.move(0, 0);
-  await expect.poll(async () => (await label.innerText()).split("\n").filter(Boolean)).toEqual([
-    "0 in",
-    "no sleeving"
-  ]);
+  await expect.poll(async () => (await label.innerText()).split("\n").filter(Boolean)).toEqual(["0 in"]);
   await expect(sectionName).toBeHidden();
+  await expect(noSleeving).toBeHidden();
   await expect(diameter).toBeHidden();
   const compactBox = await label.boundingBox();
   expect(compactBox).toBeTruthy();
 
   await label.hover();
   await expect(sectionName).toBeVisible();
+  await expect(noSleeving).toBeVisible();
   await expect(diameter).toBeVisible();
   const expandedBox = await label.boundingBox();
   expect(expandedBox).toBeTruthy();
   expect(expandedBox!.height).toBeGreaterThan(compactBox!.height);
   await page.mouse.move(0, 0);
   await expect(sectionName).toBeHidden();
+  await expect(noSleeving).toBeHidden();
   await expect(diameter).toBeHidden();
 
   // The section label precedes the connector buttons in the keyboard tab order.
@@ -66,11 +67,13 @@ test("canvas section labels expand on hover and keyboard focus and preserve edit
   await page.keyboard.press("Shift+Tab");
   await expect(label).toBeFocused();
   await expect(sectionName).toBeVisible();
+  await expect(noSleeving).toBeVisible();
   await expect(diameter).toBeVisible();
   await expect(page.getByLabel("Length (inches)", { exact: true })).toBeVisible();
   await page.keyboard.press("Tab");
   await expect(connectors.first()).toBeFocused();
   await expect(sectionName).toBeHidden();
+  await expect(noSleeving).toBeHidden();
   await expect(diameter).toBeHidden();
 
   await label.hover();
@@ -115,10 +118,13 @@ test("canvas section labels expand on hover and keyboard focus and preserve edit
   await expect(saveStatus).toContainText(/Unsaved changes|Saving/);
   await expect(saveStatus).toContainText(/Saved at|All changes saved/, { timeout: 20_000 });
   await page.mouse.move(0, 0);
-  await expect.poll(async () => (await label.innerText()).split("\n").filter(Boolean)).toEqual([
-    "24.5 in",
-    "expandable sleeving"
-  ]);
+  await expect.poll(async () => (await label.innerText()).split("\n").filter(Boolean)).toEqual(["24.5 in"]);
+  const expandableSleeving = label.getByText("expandable sleeving", { exact: true });
+  await expect(expandableSleeving).toBeHidden();
+  await label.hover();
+  await expect(expandableSleeving).toBeVisible();
+  await page.mouse.move(0, 0);
+  await expect(expandableSleeving).toBeHidden();
 
   await page.getByRole("button", { name: "Show Details", exact: true }).click();
   const sectionSummary = page.getByRole("listitem").filter({ hasText: /^section1:/ });
@@ -151,10 +157,10 @@ test("canvas section labels expand on hover and keyboard focus and preserve edit
   await expect(label).toHaveAccessibleName("section1 - 24.5 in | expandable sleeving | bundle dia 0.001 in");
   await page.reload();
   await page.mouse.move(0, 0);
-  await expect.poll(async () => (await label.innerText()).split("\n").filter(Boolean)).toEqual([
-    "24.5 in",
-    "expandable sleeving"
-  ]);
+  await expect.poll(async () => (await label.innerText()).split("\n").filter(Boolean)).toEqual(["24.5 in"]);
   await expect(sectionName).toBeHidden();
+  await expect(expandableSleeving).toBeHidden();
   await expect(diameter).toBeHidden();
+  await label.hover();
+  await expect(expandableSleeving).toBeVisible();
 });

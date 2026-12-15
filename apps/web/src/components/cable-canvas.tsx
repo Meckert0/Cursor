@@ -2319,10 +2319,10 @@ export function CableCanvas({
             >
               <span className={styles.cableLabelSummary}>
                 <span>{lengthInches} in</span>
-                <span>{getSleevingLabel(sleeving)}</span>
               </span>
               <span className={styles.cableLabelDetails}>
                 <span className={styles.cableLabelName}>{sectionName}</span>
+                <span>{getSleevingLabel(sleeving)}</span>
                 <span>{formatBundleDiameterLabel(bundleDiameter)}</span>
               </span>
             </button>

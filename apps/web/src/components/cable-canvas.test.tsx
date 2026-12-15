@@ -224,11 +224,12 @@ describe("CableCanvas cable sections", () => {
     );
     const summary = carried.querySelector(`.${styles.cableLabelSummary}`) as HTMLElement;
     expect(within(summary).getByText("24 in")).toBeInTheDocument();
-    expect(within(summary).getByText("expandable sleeving")).toBeInTheDocument();
+    expect(summary).not.toHaveTextContent("expandable sleeving");
     expect(summary).not.toHaveTextContent("section1");
     expect(summary).not.toHaveTextContent("bundle dia");
     const details = carried.querySelector(`.${styles.cableLabelDetails}`) as HTMLElement;
     expect(within(details).getByText("section1")).toBeInTheDocument();
+    expect(within(details).getByText("expandable sleeving")).toBeInTheDocument();
     expect(details).toHaveTextContent(carriedDiameter);
     expect(empty).toHaveAccessibleName("section2 - 8 in | no sleeving | bundle dia 0.001 in");
     expect(carried).toHaveStyle({ left: "180px", top: "68px" });

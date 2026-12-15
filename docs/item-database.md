@@ -6,7 +6,7 @@ This document explains the item database (also called the parts library or compo
 
 The item database is the master catalog of physical parts used to build cable harnesses — contacts, wires, sleeves/tubes/braids, labels, backshells, strain reliefs, modules (connector bodies), splices, and frames (ITA/Receiver housings). Designs reference these parts by part number / part ID, the BOM generator resolves quantities against them, and the validator uses their attributes and compatibility rules to flag design problems.
 
-It is managed in three admin catalog sections: Items, Compatibility & Aliases, and Images and Files, exposed over `/v1/library/*`. See [Catalog sections](catalog-sections.md) for the current model, fields, API and migration/deployment instructions.
+It is managed in three admin catalog sections: Items, Compatibility, and Images and Files, exposed over `/v1/library/*`. See [Catalog sections](catalog-sections.md) for the current model, fields, API and migration/deployment instructions.
 
 ## Where Data Is Stored
 
@@ -15,7 +15,7 @@ The API server selects a storage backend at startup via the `STORE_BACKEND` envi
 | Backend | Selected by | Where item data lives | Notes |
 | --- | --- | --- | --- |
 | SQLite | `STORE_BACKEND=sqlite` (default when unset) + optional `SQLITE_PATH` (default `data/app.db`) | A single JSON blob | **Local durable default.** `SqliteStore` extends `MemoryStore` and serializes the entire in-memory state into one row (`id = 'memory_store'`) of an `app_state` table after each write. The relational schema below does **not** apply to SQLite. |
-| Postgres | `STORE_BACKEND=postgres` + `DATABASE_URL` | Normalized relational tables (described in this document) | Production path. Schema is created by SQL migrations through `032`. |
+| Postgres | `STORE_BACKEND=postgres` + `DATABASE_URL` | Normalized relational tables (described in this document) | Production path. Schema is created by SQL migrations through `034`. |
 | Memory | `STORE_BACKEND=memory` | In-process `Map`s, lost on restart | Tests / explicit ephemeral runs only. |
 
 The API loads a project `.env` file at startup (`src/infra/env/load-dotenv.ts`) without overriding shell-set variables. Copy `.env.example` to `.env` for local defaults.
@@ -227,11 +227,23 @@ Indexes:
 
 ### `wires` (category `wire`)
 
+Migration [034](../db/migrations/034_wire_patchcord_code.sql) fills `wires.patchcord_code` from the three-digit aliases assigned by the [wire catalog update](../db/catalog-reconciliations/2026-12-15-wires.sql). Existing alias lookups remain available. Match the exact text, including leading zeros. For example, `001` identifies black 2 AWG wire `888527`, and `116` identifies RG-316 `036600`. In PostgreSQL, bind the three-character code as `$1`.
+
+```sql
+SELECT p.part_number, w.awg, w.cable_designation, w.construction, w.overall_dia, w.color
+FROM wires w
+JOIN parts p ON p.id = w.part_id
+WHERE w.patchcord_code = $1
+  AND p.is_active AND p.is_reviewed AND NOT p.is_archived;
+```
+
 | Column | Type | Nullable | Default | Notes |
 | --- | --- | --- | --- | --- |
 | `part_id` | TEXT | no | — | PK, FK → `parts.id`, ON DELETE CASCADE. |
 | `mil_spec` | TEXT | yes | — | MIL-spec designation. |
-| `awg` | TEXT | yes | — | Actual conductor gauge; cable/media designations are separate after migration 032. |
+| `awg` | TEXT | yes | — | Actual conductor gauge, displayed with the cable designation. |
+| `cable_designation` | TEXT | yes | — | Cable or media designation such as `RG-316`. |
+| `patchcord_code` | TEXT | yes | — | Three digits, including leading zeros. Maps to `patchcordCode`. |
 | `color` | TEXT | no | — | Wire color. Required for wires (also a search filter in the UI). |
 | `cma` | DOUBLE PRECISION | yes | — | Circular mil area. |
 | `wire_type` | TEXT | yes | — | Construction type. |
@@ -462,7 +474,7 @@ All under `/v1/library` (`src/routes/library.ts`):
 
 | Concern | Location |
 | --- | --- |
-| Schema (Postgres) | `db/migrations/027_parts_model.sql`, `db/migrations/028_parts_model_cpq_readiness.sql`, `db/migrations/029_vpc_catalog_readiness.sql`, `db/migrations/032_catalog_sections.sql` |
+| Schema (Postgres) | `db/migrations/027_parts_model.sql`, `db/migrations/028_parts_model_cpq_readiness.sql`, `db/migrations/029_vpc_catalog_readiness.sql`, `db/migrations/032_catalog_sections.sql`, `db/migrations/034_wire_patchcord_code.sql` |
 | Migration runner | `scripts/migrate.ts` (`npm run migrate`) |
 | Domain types & lifecycle | `src/domain/library.ts` |
 | Per-category field metadata | `src/domain/part-fields.ts`, `apps/web/src/lib/part-fields.ts` |

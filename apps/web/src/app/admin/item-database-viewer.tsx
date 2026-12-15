@@ -196,7 +196,7 @@ function getVisibleViewerFields(category: Category): PartFieldMeta[] {
   return partNumber ? [partNumber, ...rest] : fields;
 }
 
-function getDefaultColumnSize(field: PartFieldMeta): number {
+function getDefaultColumnSize(category: Category, field: PartFieldMeta): number {
   switch (field.key) {
     case "partNumber":
       return 180;
@@ -204,8 +204,10 @@ function getDefaultColumnSize(field: PartFieldMeta): number {
       return 150;
     case "description":
       return 220;
+    case "patchcordCode":
+      return 160;
     case "awg":
-      return 100;
+      return category === "wire" ? 220 : 100;
     case "color":
       return 120;
     case "isActive":
@@ -258,7 +260,7 @@ function getColumnDefs(
   setEditingItem: (item: LibraryComponentDto) => void
 ): Array<ColumnDef<LibraryComponentDto>> {
   const fieldColumns = getVisibleViewerFields(category).map((field) => {
-    const size = getDefaultColumnSize(field);
+    const size = getDefaultColumnSize(category, field);
     if (field.key === LOCKED_FIRST_COLUMN_ID) {
       return columnHelper.accessor("partNumber", {
         id: LOCKED_FIRST_COLUMN_ID,
@@ -975,6 +977,7 @@ function EditItemModal({
                     <input
                       id={inputId}
                       name={field.name}
+                      readOnly={field.id === "patchcordCode"}
                       type={field.type} step={field.type === "number" ? "any" : undefined}
                       defaultValue={field.defaultValue}
                       required={field.required}

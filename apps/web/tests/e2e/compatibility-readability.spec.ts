@@ -36,7 +36,7 @@ test("QuadraPaddle search excludes unrelated hybrid groups and range display pre
   const search = database.getByRole("searchbox", { name: "Search", exact: true });
   const databaseTabs = database.getByRole("tablist", { name: "Database", exact: true });
   await search.fill("quadrapaddle");
-  const compatibility = database.getByRole("tabpanel", { name: "Compatibility & Aliases", exact: true });
+  const compatibility = database.getByRole("tabpanel", { name: "Compatibility", exact: true });
   const table = compatibility.getByRole("table");
   const quadRow = table.getByRole("row").filter({ has: page.getByRole("cell", { name: "CONTACT_ALLOWED · QUADRAPADDLE", exact: true }) });
   const frameRow = table.getByRole("row").filter({ has: page.getByRole("cell", { name: "MODULE_ALLOWED", exact: true }) });
@@ -62,7 +62,7 @@ test("QuadraPaddle search excludes unrelated hybrid groups and range display pre
   await expect(itemPanel.getByRole("cell", { name: quadPn, exact: true })).toBeVisible();
   await databaseTabs.getByRole("tab", { name: "Images and Files", exact: true }).click();
   await expect(mediaPanel.getByRole("table").getByText("QuadraPaddle contact drawing", { exact: true })).toBeVisible();
-  await databaseTabs.getByRole("tab", { name: "Compatibility & Aliases", exact: true }).click();
+  await databaseTabs.getByRole("tab", { name: "Compatibility", exact: true }).click();
 
   // Saving from a filtered view must preserve hidden targets and exact position IDs.
   await frameRow.getByRole("button", { name: "Edit", exact: true }).click();

@@ -148,7 +148,8 @@ export const PART_FIELDS_BY_CATEGORY: Record<LibraryCategory, PartFieldMeta[]> =
     IDENTITY_CORE[1],
     { ...IDENTITY_CORE[2], isVisibleInViewer: false },
     attr("milSpec", "Mil spec", "text"),
-    attr("awg", "AWG", "text", { showInSearch: true }),
+    attr("patchcordCode", "Patchcord code", "text", { showOnAddForm: false, showInSearch: false }),
+    attr("awg", "AWG / cable designation", "text", { showInSearch: true }),
     attr("color", "Color", "text", { required: true, showInSearch: true }),
     attr("cma", "CMA", "number", { isVisibleInViewer: false }),
     attr("wireType", "Wire type", "text", { isVisibleInViewer: false }),
@@ -170,7 +171,6 @@ export const PART_FIELDS_BY_CATEGORY: Record<LibraryCategory, PartFieldMeta[]> =
     IDENTITY_CORE[3],
     IDENTITY_CORE[4],
     ...IDENTITY_CORE.slice(5),
-    attr("cableDesignation", "Cable designation", "text"),
     attr("construction", "Construction", "text"),
     attr("insulatedConductorDiaIn", "Insulated conductor diameter (in)", "number"),
     ...AUDIT_AND_REVIEW_FIELDS

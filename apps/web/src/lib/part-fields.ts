@@ -1,3 +1,4 @@
+import { isWireGauge } from "../../../../src/domain/catalog-attributes";
 import type { LibraryItemCategory } from "./api";
 
 export type PartFieldInputType = "text" | "number" | "boolean" | "string-list";
@@ -148,7 +149,8 @@ export const PART_FIELDS_BY_CATEGORY: Record<LibraryItemCategory, PartFieldMeta[
     IDENTITY_CORE[1],
     { ...IDENTITY_CORE[2], isVisibleInViewer: false },
     attr("milSpec", "Mil spec", "text"),
-    attr("awg", "AWG", "text", { showInSearch: true }),
+    attr("patchcordCode", "Patchcord code", "text", { showOnAddForm: false, showInSearch: false }),
+    attr("awg", "AWG / cable designation", "text", { showInSearch: true }),
     attr("color", "Color", "text", { required: true, showInSearch: true }),
     attr("cma", "CMA", "number", { isVisibleInViewer: false }),
     attr("wireType", "Wire type", "text", { isVisibleInViewer: false }),
@@ -170,7 +172,6 @@ export const PART_FIELDS_BY_CATEGORY: Record<LibraryItemCategory, PartFieldMeta[
     IDENTITY_CORE[3],
     IDENTITY_CORE[4],
     ...IDENTITY_CORE.slice(5),
-    attr("cableDesignation", "Cable designation", "text"),
     attr("construction", "Construction", "text"),
     attr("insulatedConductorDiaIn", "Insulated conductor diameter (in)", "number"),
     ...AUDIT_AND_REVIEW_FIELDS
@@ -235,11 +236,14 @@ export function getPartFieldsForCategory(category: LibraryItemCategory): PartFie
 }
 
 export function readPartFieldRawValue(
-  part: object & { attributes?: Record<string, unknown> | null },
+  part: { category?: string; attributes?: Record<string, unknown> | null },
   field: PartFieldMeta
 ): unknown {
   if (field.isIdentity) {
     return (part as Record<string, unknown>)[field.key];
+  }
+  if (part.category === "wire" && field.key === "awg") {
+    return [part.attributes?.awg, part.attributes?.cableDesignation].filter(Boolean).join(" / ");
   }
   return part.attributes?.[field.key];
 }
@@ -287,16 +291,25 @@ export function collectAttributesFromFormData(
 ): Record<string, unknown> {
   const attributes: Record<string, unknown> = {};
   for (const field of getPartFieldsForCategory(category)) {
-    if (field.isIdentity) {
+    if (field.isIdentity || field.key === "patchcordCode") {
       continue;
     }
     const raw = formData.get(`attr:${field.key}`) ?? formData.get(field.key);
     if (raw === null || raw === undefined) {
       continue;
     }
+    if (category === "wire" && field.key === "awg") {
+      // Preserve records with both values, and clear the old one when changing kinds.
+      const value = String(raw).trim();
+      const [first, ...rest] = value.split(" / ");
+      const gauge = isWireGauge(first);
+      attributes.awg = gauge ? first : "";
+      attributes.cableDesignation = (gauge ? rest.join(" / ") : value) || null;
+      continue;
+    }
     const parsed = parseAttributeFormValue(field.inputType, String(raw));
     if (parsed === undefined) {
-      if (["acceptedInsulationDiaMinIn", "acceptedInsulationDiaMaxIn", "cableDesignation", "construction", "insulatedConductorDiaIn", "labelStyle", "material", "fitDiameterMinIn", "fitDiameterMaxIn", "printableWidthIn", "printableHeightIn", "maxCharactersPerLine", "maxLines", "printProfile", "textAllowanceNotes"].includes(field.key)) attributes[field.key] = null;
+      if (["acceptedInsulationDiaMinIn", "acceptedInsulationDiaMaxIn", "construction", "insulatedConductorDiaIn", "labelStyle", "material", "fitDiameterMinIn", "fitDiameterMaxIn", "printableWidthIn", "printableHeightIn", "maxCharactersPerLine", "maxLines", "printProfile", "textAllowanceNotes"].includes(field.key)) attributes[field.key] = null;
       continue;
     }
     attributes[field.key] = parsed;

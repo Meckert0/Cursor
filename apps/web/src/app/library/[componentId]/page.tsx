@@ -4,7 +4,7 @@ import Link from "next/link";
 import { getLibraryComponent, listLibraryComponents, listLibraryComponentMedia, listPartRelationships } from "@/lib/api";
 import { moduleAccessoryStatus, STRAIN_RELIEF_RELATIONSHIP_TYPES } from "../../../../../../src/domain/module-accessory-compatibility";
 import { requireSignedInUser } from "@/lib/auth";
-import { formatPartFieldDisplayValue, getPartFieldsForCategory } from "@/lib/part-fields";
+import { formatPartFieldDisplayValue, getPartFieldsForCategory, readPartFieldRawValue } from "@/lib/part-fields";
 import styles from "./page.module.css";
 
 export default async function LibraryComponentDetailPage({
@@ -66,7 +66,7 @@ export default async function LibraryComponentDetailPage({
               {attributeFields.map((field) => (
                 <li key={field.key}>
                   <strong>{field.label}:</strong>{" "}
-                  {formatPartFieldDisplayValue(component.attributes?.[field.key])}
+                  {formatPartFieldDisplayValue(readPartFieldRawValue(component, field))}
                 </li>
               ))}
             </ul>

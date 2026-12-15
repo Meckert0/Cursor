@@ -69,10 +69,10 @@ test("one search above the database tabs filters items, compatibility and images
   await expect(itemsPanel.getByRole("cell", { name: modulePn, exact: true })).toBeVisible();
   await expect(itemsPanel.getByRole("cell", { name: otherModulePn, exact: true })).toHaveCount(0);
   await expect(itemsPanel.getByRole("searchbox")).toHaveCount(0);
-  await tablist.getByRole("tab", { name: "Compatibility & Aliases", exact: true }).click();
-  const compatibility = database.getByRole("tabpanel", { name: "Compatibility & Aliases", exact: true });
+  await tablist.getByRole("tab", { name: "Compatibility", exact: true }).click();
+  const compatibility = database.getByRole("tabpanel", { name: "Compatibility", exact: true });
   const compatibilityTabs = compatibility.getByRole("tablist", { name: "Compatibility tables" });
-  await expect(compatibilityTabs.getByRole("tab")).toHaveText(["Compatibility groups", "Aliases"]);
+  await expect(compatibilityTabs.getByRole("tab")).toHaveText(["Compatibility groups"]);
   await expect(compatibility.getByRole("textbox")).toHaveCount(0);
   await expect(compatibility.getByRole("combobox")).toHaveCount(0);
   await expect(compatibility.getByRole("cell", { name: framePn, exact: true })).toBeVisible();
@@ -85,20 +85,17 @@ test("one search above the database tabs filters items, compatibility and images
   await compatibility.getByRole("button", { name: "Edit", exact: true }).click();
   await expect(compatibility.getByLabel("Compatible parts", { exact: true })).toHaveValue(`${modulePn}, ${otherModulePn}`);
   await compatibility.getByRole("button", { name: "Cancel edit", exact: true }).click();
-  await compatibility.getByRole("tab", { name: "Aliases", exact: true }).click();
-  await expect(compatibility.getByRole("cell", { name: "SEARCH-ALIAS-A", exact: true })).toBeVisible();
-  await expect(compatibility.getByRole("cell", { name: "SEARCH-ALIAS-B", exact: true })).toHaveCount(0);
   await search.getByRole("searchbox", { name: "Search", exact: true }).fill(`empty-${token}`);
   await expect(compatibilityTabs.getByRole("tab")).toHaveText(["Compatibility groups"]);
   await expect(compatibilityTabs.getByRole("tab", { name: "Compatibility groups", exact: true })).toHaveAttribute("aria-selected", "true");
   await search.getByRole("searchbox", { name: "Search", exact: true }).fill(modulePn.toLowerCase());
-  await expect(compatibilityTabs.getByRole("tab", { name: "Aliases", exact: true })).toBeVisible();
-  await expect(compatibility.getByRole("cell", { name: "SEARCH-ALIAS-A", exact: true })).toBeVisible();
+  await expect(compatibilityTabs.getByRole("tab", { name: "Aliases", exact: true })).toHaveCount(0);
+  await expect(compatibility.getByText(modulePn, { exact: true })).toBeVisible();
   expect(navigationRequests).toBe(0);
   await page.reload();
   await expect(search.getByRole("searchbox", { name: "Search", exact: true })).toHaveValue(modulePn.toLowerCase());
   await expect(search.getByRole("combobox", { name: "Family", exact: true })).toHaveValue(family.toLowerCase());
-  await expect(tablist.getByRole("tab", { name: "Compatibility & Aliases", exact: true })).toHaveAttribute("aria-selected", "true");
+  await expect(tablist.getByRole("tab", { name: "Compatibility", exact: true })).toHaveAttribute("aria-selected", "true");
   await expect(compatibility.getByRole("cell", { name: otherFramePn, exact: true })).toHaveCount(0);
   await page.screenshot({ path: testInfo.outputPath("shared-database-search.png"), fullPage: true, caret: "initial" });
 
@@ -115,7 +112,7 @@ test("one search above the database tabs filters items, compatibility and images
   await expect(mediaPanel.getByText("No images or files found.", { exact: true })).toBeVisible();
   await tablist.getByRole("tab", { name: "Item Database Viewer", exact: true }).click();
   await expect(itemsPanel.getByText("No items found for current filters.", { exact: true })).toBeVisible();
-  await tablist.getByRole("tab", { name: "Compatibility & Aliases", exact: true }).click();
+  await tablist.getByRole("tab", { name: "Compatibility", exact: true }).click();
   await expect(compatibility.getByText("No compatibility groups found.", { exact: true })).toBeVisible();
   await search.getByRole("link", { name: "Clear search", exact: true }).click();
   await expect(search.getByRole("searchbox", { name: "Search", exact: true })).toHaveValue("");

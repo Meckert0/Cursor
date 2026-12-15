@@ -9,7 +9,6 @@ import type {
   ModuleBackshellCompatDto,
   ModuleContactCompatDto,
   ModuleStrainReliefCompatDto,
-  PartAliasDto,
   PartDto,
   PartRelationshipDto
 } from "@/lib/api";
@@ -19,16 +18,9 @@ import { moduleAccessoryStatus } from "../../../../../src/domain/module-accessor
 import { isBlankModule } from "../../../../../src/domain/library";
 import { pruneBlankStrainReliefTargets } from "../../../../../src/domain/blank-strain-relief-compatibility";
 
-type CompatKind = "contact-wire" | "module-contact" | "module-backshell" | "module-strain-relief" | "relationships" | "aliases";
+type CompatKind = "contact-wire" | "module-contact" | "module-backshell" | "module-strain-relief" | "relationships";
 
 const COMPAT_STATUS_OPTIONS: CompatStatus[] = ["allowed", "forbidden", "review"];
-
-const CODE_SYSTEM_SUGGESTIONS = [
-  "contact_3digit",
-  "wire_3digit",
-  "pc_designer_contact",
-  "pc_designer_wire"
-] as const;
 
 const RELATIONSHIP_TYPE_SUGGESTIONS = [
   "MODULE_ALLOWED",
@@ -46,8 +38,7 @@ const TABS: Array<{ id: CompatKind; label: string }> = [
   { id: "contact-wire", label: "Contact ↔ Wire" },
   { id: "module-contact", label: "Module ↔ Contact" },
   { id: "module-backshell", label: "Module ↔ Backshell" },
-  { id: "module-strain-relief", label: "Module ↔ Strain relief" },
-  { id: "aliases", label: "Aliases" }
+  { id: "module-strain-relief", label: "Module ↔ Strain relief" }
 ];
 
 export interface CompatibilityManagerProps {
@@ -56,7 +47,6 @@ export interface CompatibilityManagerProps {
   moduleContact: ModuleContactCompatDto[];
   moduleBackshell: ModuleBackshellCompatDto[];
   moduleStrainRelief: ModuleStrainReliefCompatDto[];
-  aliases: PartAliasDto[];
   relationships: PartRelationshipDto[];
   matchingPartIds?: string[];
   searchQuery?: string;
@@ -68,8 +58,6 @@ export interface CompatibilityManagerProps {
   deleteModuleBackshellAction: (formData: FormData) => void | Promise<void>;
   upsertModuleStrainReliefAction: (formData: FormData) => void | Promise<void>;
   deleteModuleStrainReliefAction: (formData: FormData) => void | Promise<void>;
-  upsertAliasAction: (formData: FormData) => void | Promise<void>;
-  deleteAliasAction: (formData: FormData) => void | Promise<void>;
   upsertRelationshipAction: (formData: FormData) => void | Promise<void>;
   deleteRelationshipAction: (formData: FormData) => void | Promise<void>;
 }
@@ -221,7 +209,6 @@ export function CompatibilityManager(props: CompatibilityManagerProps) {
   }), [props.moduleStrainRelief, partById]);
   const rowCounts: Record<CompatKind, number> = {
     relationships: relationships.length,
-    aliases: props.aliases.length,
     "contact-wire": props.contactWire.length,
     "module-contact": props.moduleContact.length,
     "module-backshell": props.moduleBackshell.length,
@@ -516,89 +503,6 @@ export function CompatibilityManager(props: CompatibilityManagerProps) {
                       </tr>
                     );
                   })
-                )}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      ) : null}
-
-      {tab === "aliases" ? (
-        <div className={styles.compatPanel}>
-          <details className={styles.recordEditor}>
-            <summary className={styles.smallActionButton}>Add alias</summary>
-          <form action={props.upsertAliasAction} className={styles.compatAddForm}>
-            <label>
-              Part
-              <select name="partId" required defaultValue="">
-                <option value="" disabled>
-                  Select…
-                </option>
-                {props.items
-                  .filter((item) => !item.isArchived)
-                  .slice()
-                  .sort((a, b) => a.partNumber.localeCompare(b.partNumber))
-                  .map((part) => (
-                    <option key={part.id} value={part.id}>
-                      [{part.category}] {partLabel(part)}
-                    </option>
-                  ))}
-              </select>
-            </label>
-            <label>
-              Code system
-              <input name="codeSystem" list="alias-code-systems" required placeholder="e.g. contact_3digit" />
-              <datalist id="alias-code-systems">
-                {CODE_SYSTEM_SUGGESTIONS.map((value) => (
-                  <option key={value} value={value} />
-                ))}
-              </datalist>
-            </label>
-            <label>
-              Code
-              <input name="code" required placeholder="Alias code" />
-            </label>
-            <button type="submit">Add / update</button>
-          </form>
-          </details>
-          <div className={styles.tableWrap}>
-            <table className={`${styles.table} ${styles.compactTable}`}>
-              <thead>
-                <tr>
-                  <th>Code system</th>
-                  <th>Code</th>
-                  <th>Part PN</th>
-                  <th>Description</th>
-                  <th>Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {props.aliases.length === 0 ? (
-                  <tr>
-                    <td colSpan={5}>No aliases found.</td>
-                  </tr>
-                ) : (
-                  props.aliases.map((alias) => (
-                    <tr key={`${alias.codeSystem}:${alias.code}`}>
-                      <td>{alias.codeSystem}</td>
-                      <td>{alias.code}</td>
-                      <td>{resolvePn(partById, alias.partId)}</td>
-                      <td className={styles.compatDescription}>{partById.get(alias.partId)?.description || "Description unavailable"}</td>
-                      <td>
-                        <form action={props.deleteAliasAction} className={styles.inlineAction}>
-                          <input type="hidden" name="codeSystem" value={alias.codeSystem} />
-                          <input type="hidden" name="code" value={alias.code} />
-                          <ConfirmSubmitButton
-                            type="submit"
-                            className={styles.dangerActionButton}
-                            confirmMessage={`Delete alias ${alias.codeSystem}/${alias.code}?`}
-                          >
-                            Delete
-                          </ConfirmSubmitButton>
-                        </form>
-                      </td>
-                    </tr>
-                  ))
                 )}
               </tbody>
             </table>

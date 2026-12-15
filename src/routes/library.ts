@@ -106,6 +106,7 @@ const contactAttributesSchema = z
 
 const wireAttributesSchema = z.object({
   milSpec: z.string().optional(),
+  patchcordCode: z.string().regex(/^[0-9]{3}$/).optional(),
   cableDesignation: z.string().nullable().optional().transform(value => value ?? undefined),
   construction: z.string().nullable().optional().transform(value => value ?? undefined),
   insulatedConductorDiaIn: z.number().positive().nullable().optional().transform(value => value ?? undefined),
@@ -310,6 +311,7 @@ const tablePreferenceBodySchema = z.object({
 
 const updateAttributesSchema = z
   .object({
+  patchcordCode: z.string().regex(/^[0-9]{3}$/).optional(),
   acceptedInsulationDiaMinIn: z.number().positive().nullable().optional().transform(value => value ?? undefined),
   acceptedInsulationDiaMaxIn: z.number().positive().nullable().optional().transform(value => value ?? undefined),
   cableDesignation: z.string().nullable().optional().transform(value => value ?? undefined),

@@ -44,7 +44,7 @@ test("admin console uses full width, groups database tools and persists section 
   await tabs.nth(0).press("End");
   await expect(database.getByLabel("Caption", { exact: true })).toHaveValue("Keep this draft while changing tabs");
   await tabs.nth(2).press("ArrowLeft");
-  await expect(database.getByRole("tabpanel", { name: "Compatibility & Aliases", exact: true })).toBeVisible();
+  await expect(database.getByRole("tabpanel", { name: "Compatibility", exact: true })).toBeVisible();
   await expect(page).toHaveURL(/databaseTab=compatibility/);
 
   const renamed = {

@@ -30,7 +30,7 @@ test("catalog sections save label allowances, scoped compatibility, and oriented
   const savedLabel = await apiAsPageUser(page, `/v1/library/components/${labelId}`);
   expect((await savedLabel.json()).attributes).toMatchObject({ fitDiameterMinIn: 0.04, fitDiameterMaxIn: 0.12, maxCharactersPerLine: 18, maxLines: 2, printProfile: "Mono 8 pt" });
 
-  await page.getByRole("tab", { name: "Compatibility & Aliases", exact: true }).click();
+  await page.getByRole("tab", { name: "Compatibility", exact: true }).click();
   await page.locator("summary", { hasText: "Add compatibility group" }).click();
   const groupForm = page.locator("form").filter({ has: page.getByRole("combobox", { name: "Relationship type", exact: true }) });
   await groupForm.getByRole("combobox", { name: "Parent part", exact: true }).selectOption(frameId);

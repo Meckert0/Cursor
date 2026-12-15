@@ -158,6 +158,8 @@ export interface WireAttributes {
   /** Actual conductor gauge. Cable designations such as RG-316 belong below. */
   awg?: string;
   cableDesignation?: string;
+  /** Three digits, including any leading zeros. */
+  patchcordCode?: string;
   construction?: string;
   insulatedConductorDiaIn?: number;
   color: string;

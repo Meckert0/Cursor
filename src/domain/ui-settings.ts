@@ -2,7 +2,7 @@ export const DEFAULT_ADMIN_SECTION_TITLES = {
   userAccess: "Users, Projects, and Canvas Access",
   database: "Database",
   items: "Item Database Viewer",
-  compatibility: "Compatibility & Aliases",
+  compatibility: "Compatibility",
   media: "Images and Files"
 } as const;
 

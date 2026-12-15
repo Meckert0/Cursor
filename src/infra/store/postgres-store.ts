@@ -282,6 +282,7 @@ type WireExtRow = {
   impedance: number | null;
   max_voltage: number | null;
   cable_designation: string | null;
+  patchcord_code: string | null;
   construction: string | null;
   insulated_conductor_dia_in: number | null;
 };
@@ -780,6 +781,7 @@ function mapWireAttributes(row: WireExtRow | undefined): WireAttributes {
     impedance: optionalNumber(row.impedance),
     maxVoltage: optionalNumber(row.max_voltage),
     cableDesignation: optionalString(row.cable_designation),
+    patchcordCode: optionalString(row.patchcord_code),
     construction: optionalString(row.construction),
     insulatedConductorDiaIn: optionalNumber(row.insulated_conductor_dia_in)
   });
@@ -1315,8 +1317,10 @@ export class PostgresStore implements Store {
           ]
         );
         await client.query(
-          `UPDATE wires SET cable_designation = $2, construction = $3, insulated_conductor_dia_in = $4 WHERE part_id = $1`,
-          [partId, attrs.cableDesignation ?? null, attrs.construction ?? null, attrs.insulatedConductorDiaIn ?? null]
+          `UPDATE wires SET cable_designation = $2, construction = $3, insulated_conductor_dia_in = $4,
+             patchcord_code = $5 WHERE part_id = $1`,
+          [partId, attrs.cableDesignation ?? null, attrs.construction ?? null, attrs.insulatedConductorDiaIn ?? null,
+            attrs.patchcordCode ?? null]
         );
         return;
       }

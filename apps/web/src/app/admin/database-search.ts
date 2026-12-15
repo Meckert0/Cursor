@@ -3,7 +3,6 @@ import type {
   ModuleBackshellCompatDto,
   ModuleContactCompatDto,
   ModuleStrainReliefCompatDto,
-  PartAliasDto,
   PartDto,
   PartMediaDto,
   PartRelationshipDto
@@ -12,7 +11,6 @@ import type {
 export interface DatabaseRecords {
   items: PartDto[];
   relationships: PartRelationshipDto[];
-  aliases: PartAliasDto[];
   contactWire: ContactWireCompatDto[];
   moduleContact: ModuleContactCompatDto[];
   moduleBackshell: ModuleBackshellCompatDto[];
@@ -69,7 +67,6 @@ export function searchDatabase(records: DatabaseRecords, input: { q?: string; fa
       return row.compatibleParts.some(partNumber => partNumbers.has(partNumber.trim().toLowerCase())) ||
         parentContextMatches(row.parentPartId, row.compatibleParts.flatMap(partNumber => byNumber.get(partNumber.trim().toLowerCase()) ?? []));
     }),
-    aliases: records.aliases.filter(row => ids.has(row.partId)),
     contactWire: records.contactWire.filter(row => pairMatches(row.contactPartId, row.wirePartId)),
     moduleContact: records.moduleContact.filter(row => pairMatches(row.modulePartId, row.contactPartId)),
     moduleBackshell: records.moduleBackshell.filter(row => pairMatches(row.modulePartId, row.backshellPartId)),

@@ -17,7 +17,6 @@ const records = {
     { id: "frame-rule", parentPartId: "frame", targetPartIds: ["module", "other"], compatibleParts: ["00123", "OTHER"], parentPositions: ["A"], relationshipType: "MODULE_ALLOWED", status: "allowed" as const },
     { id: "contact-rule", parentPartId: "module", targetPartIds: ["contact"], compatibleParts: ["CONTACT"], parentPositions: ["1"], relationshipType: "CONTACT_ALLOWED", status: "review" as const }
   ],
-  aliases: [{ partId: "module", codeSystem: "test", code: "ABC" }, { partId: "other", codeSystem: "test", code: "DEF" }],
   contactWire: [{ contactPartId: "contact", wirePartId: "wire", status: "allowed" as const }],
   moduleContact: [{ modulePartId: "module", contactPartId: "contact", status: "allowed" as const }],
   moduleBackshell: [{ modulePartId: "module", backshellPartId: "backshell", status: "allowed" as const }],
@@ -29,6 +28,13 @@ const records = {
 };
 
 describe("shared database search", () => {
+  it("does not match a wire by its patchcord code", () => {
+    const wire = { ...part("270763", "wire"), attributes: { patchcordCode: "008" } };
+    const database = { ...records, items: [wire] };
+    expect(searchDatabase(database, { q: "008" }).items).toEqual([]);
+    expect(searchDatabase(database, { q: "270763" }).items).toEqual([wire]);
+  });
+
   it("keeps all records when filters are empty", () => {
     expect(searchDatabase(records, { q: "  ", family: " " })).toBe(records);
   });
@@ -40,7 +46,6 @@ describe("shared database search", () => {
     expect(result.relationships[0]).toBe(records.relationships[0]);
     expect(result.relationships[0].targetPartIds).toEqual(["module", "other"]);
     expect(result.media.map(row => row.id)).toEqual(["module-view"]);
-    expect(result.aliases.map(row => row.code)).toEqual(["ABC"]);
     expect(result.moduleContact).toEqual(records.moduleContact);
     expect(result.moduleBackshell).toEqual(records.moduleBackshell);
     expect(result.moduleStrainRelief).toEqual(records.moduleStrainRelief);
@@ -102,7 +107,6 @@ describe("shared database search", () => {
         { modulePartId: hybrid.id, contactPartId: quad.id, status: "allowed" },
         { modulePartId: hybrid.id, contactPartId: mini.id, status: "allowed" }
       ],
-      aliases: [quad, mini].map(item => ({ partId: item.id, codeSystem: "test", code: item.id })),
       media: [hybrid, quad, mini].map(item => ({ id: `${item.id}-image`, partId: item.id, url: `https://example.test/${item.id}.png`, viewType: "side_profile", sortOrder: 0, isPrimary: false })),
       contactWire: [], moduleBackshell: [], moduleStrainRelief: []
     };
@@ -112,7 +116,6 @@ describe("shared database search", () => {
       expect(result.items.map(item => item.id)).toEqual(["hybrid", "quad"]);
       expect(result.relationships.map(row => row.id)).toEqual(["quad-group", "mixed-group"]);
       expect(result.moduleContact.map(row => row.contactPartId)).toEqual(["quad"]);
-      expect(result.aliases.map(row => row.partId)).toEqual(["quad"]);
       expect(result.media.map(row => row.partId)).toEqual(["hybrid", "quad"]);
       expect(result.relationships[1]).toBe(groups[2]);
       expect(result.relationships[1].targetPartIds).toEqual(["quad", "mini"]);

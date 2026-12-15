@@ -4,15 +4,20 @@ export class CatalogError extends Error {
   constructor(message: string, readonly statusCode = 400) { super(message); }
 }
 
+export function isWireGauge(value: string): boolean {
+  return /^(?:(?:AWG\s*)?\d+(?:\.\d+)?(?:\s*AWG)?|[1-4]\/0)$/i.test(value);
+}
+
 export function normalizeWireAttributes(attributes: WireAttributes): WireAttributes {
   const rawGauge = attributes.awg?.trim();
-  const legacyCable = rawGauge && !/^(?:(?:AWG\s*)?\d+(?:\.\d+)?(?:\s*AWG)?|[1-4]\/0)$/i.test(rawGauge) ? rawGauge : undefined;
+  const legacyCable = rawGauge && !isWireGauge(rawGauge) ? rawGauge : undefined;
   const wireType = attributes.wireType?.trim();
+  const cableDesignation = attributes.cableDesignation?.trim() || legacyCable;
   return {
     ...attributes,
     awg: legacyCable ? undefined : attributes.awg?.trim() || undefined,
-    cableDesignation: attributes.cableDesignation?.trim() || legacyCable,
-    construction: attributes.construction?.trim() || (/^RG[- ]?\d+$/i.test(legacyCable ?? wireType ?? "") ? "coax" : undefined)
+    cableDesignation,
+    construction: attributes.construction?.trim() || (/^RG[- ]?\d+$/i.test(cableDesignation ?? wireType ?? "") ? "coax" : undefined)
   };
 }
 
@@ -20,6 +25,9 @@ export function validateCatalogAttributes(category: LibraryCategory, attributes:
   const values = attributes as unknown as Record<string, unknown>;
   if (category === "wire") {
     const wire = normalizeWireAttributes(attributes as WireAttributes);
+    if (wire.patchcordCode !== undefined && (typeof wire.patchcordCode !== "string" || !/^[0-9]{3}$/.test(wire.patchcordCode))) {
+      throw new CatalogError("INVALID_PATCHCORD_CODE: Supply exactly three digits as text.");
+    }
     if ((!wire.awg && !wire.cableDesignation && !wire.construction) || !wire.color?.trim()) throw new CatalogError("WIRE_FIELDS_REQUIRED: Supply a conductor gauge or cable designation/construction, and color.");
   }
   const fields = category === "label"

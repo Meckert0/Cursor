@@ -39,7 +39,7 @@ export function DatabaseManager({ titles, records, initialSearch, categoryLabel,
         </summary>
         <DatabaseSections
           titles={titles}
-          counts={{ items: results.items.length, compatibility: results.relationships.length + results.aliases.length, media: results.media.length }}
+          counts={{ items: results.items.length, compatibility: results.relationships.length, media: results.media.length }}
           q={q}
           family={family}
           families={families}
@@ -47,7 +47,7 @@ export function DatabaseManager({ titles, records, initialSearch, categoryLabel,
           onSearchChange={input => updateDatabaseLocation({ ...location, ...input })}
           onTabChange={nextTab => updateDatabaseLocation({ ...location, tab: nextTab })}
           items={<ItemDatabaseViewer items={results.items} relationships={records.relationships} media={records.media} visibleCategories={categories} categoryLabel={categoryLabel} expandMatchingCategories={Boolean(q.trim() || family)} currentUserId={currentUserId} {...itemActions} />}
-          compatibility={<CompatibilityManager items={records.items} contactWire={results.contactWire} moduleContact={results.moduleContact} moduleBackshell={results.moduleBackshell} moduleStrainRelief={results.moduleStrainRelief} aliases={results.aliases} relationships={results.relationships} matchingPartIds={q.trim() || family ? results.items.map(part => part.id) : undefined} searchQuery={q} {...compatibilityActions} />}
+          compatibility={<CompatibilityManager items={records.items} contactWire={results.contactWire} moduleContact={results.moduleContact} moduleBackshell={results.moduleBackshell} moduleStrainRelief={results.moduleStrainRelief} relationships={results.relationships} matchingPartIds={q.trim() || family ? results.items.map(part => part.id) : undefined} searchQuery={q} {...compatibilityActions} />}
           media={<div id="catalog-media"><MediaManager items={records.items} media={results.media} defaultPartId={results.items.length === 1 ? results.items[0].id : undefined} {...mediaActions} /></div>}
         />
       </details>

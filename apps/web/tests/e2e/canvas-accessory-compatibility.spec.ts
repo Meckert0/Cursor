@@ -92,7 +92,7 @@ test("canvas and part views honor strain-relief-owned module fits, preserve sele
     await adminContext.addCookies([{ name: "cdt_session", value: adminCookie.slice("cdt_session=".length), url: baseURL! }]);
     const adminPage = await adminContext.newPage();
     await adminPage.goto("/admin?databaseTab=compatibility&q=310123102");
-    const sourceRow = adminPage.getByRole("tabpanel", { name: "Compatibility & Aliases", exact: true }).getByRole("row")
+    const sourceRow = adminPage.getByRole("tabpanel", { name: "Compatibility", exact: true }).getByRole("row")
       .filter({ has: adminPage.getByRole("cell", { name: "310123102", exact: true }) });
     await expect(sourceRow).not.toContainText(blank);
     await expect(sourceRow).toContainText("510160101");

@@ -1,11 +1,13 @@
 import { describe, expect, it } from "vitest";
 import {
+  collectAttributesFromFormData,
   displayPartType,
   getPartFieldsForCategory,
   isCanvasConnectorPart,
   isCanvasDefinablePart,
   isCanvasFramePart,
-  PART_FIELDS_BY_CATEGORY
+  PART_FIELDS_BY_CATEGORY,
+  readPartFieldRawValue
 } from "./part-fields";
 
 describe("part fields", () => {
@@ -45,6 +47,28 @@ describe("part fields", () => {
     expect(awg?.isIdentity).toBeUndefined();
     expect(awg?.showInSearch).toBe(true);
     expect(color?.showInSearch).toBe(true);
+  });
+
+  it("shows one gauge field and the catalog patchcord code without making it searchable", () => {
+    const fields = getPartFieldsForCategory("wire");
+    const combined = fields.find(field => field.key === "awg")!;
+    expect(combined.label).toBe("AWG / cable designation");
+    expect(fields.some(field => field.key === "cableDesignation")).toBe(false);
+    const code = fields.find(field => field.key === "patchcordCode")!;
+    expect(code).toMatchObject({ label: "Patchcord code", isVisibleInViewer: true, showInSearch: false });
+    expect(readPartFieldRawValue({ category: "wire", attributes: { patchcordCode: "008" } }, code)).toBe("008");
+    for (const [value, awg, cableDesignation] of [
+      ["22", "22", null], ["1/0", "1/0", null], ["RG-316", "", "RG-316"],
+      ["24 / RG-179", "24", "RG-179"], ["", "", null]
+    ] as const) {
+      const attributes = { awg: awg || undefined, cableDesignation, patchcordCode: "008" };
+      expect(readPartFieldRawValue({ category: "wire", attributes }, combined)).toBe(value);
+      const data = new FormData();
+      data.set("attr:awg", value);
+      data.set("attr:patchcordCode", "008");
+      expect(collectAttributesFromFormData(data, "wire")).toEqual({ awg, cableDesignation });
+    }
+    expect(collectAttributesFromFormData(new FormData(), "wire")).toEqual({});
   });
 
   it("shows overall wire diameter in the item database", () => {

@@ -13,6 +13,7 @@ test(
     const store = new PostgresStore(pool);
     const suffix = `${Date.now()}-${Math.floor(Math.random() * 1000)}`;
     const moduleId = `pg-mod-${suffix}`;
+    const secondModuleId = `pg-sim-${suffix}`;
     const contactId = `pg-cnt-${suffix}`;
     const wireId = `pg-wre-${suffix}`;
     const backshellId = `pg-bs-${suffix}`;
@@ -43,12 +44,23 @@ test(
             id: moduleId,
             category: "module",
             family: "Micro-D",
-            partNumber: `MDM-${suffix}`,
+            partNumber: `MOD-${suffix}`,
             description: "PG test module",
             isActive: true,
             stockStatus: "in_stock",
             isReviewed: false,
             attributes: { pinCount: 9, pinIds: ["1", "2", "3", "4", "5", "6", "7", "8", "9"] }
+          },
+          {
+            id: secondModuleId,
+            category: "module",
+            family: "SIM",
+            partNumber: `SIM-${suffix}`,
+            description: "Second PG test module",
+            isActive: true,
+            stockStatus: "in_stock",
+            isReviewed: false,
+            attributes: { pinCount: 1, pinIds: ["1"] }
           },
           {
             id: contactId,
@@ -70,7 +82,7 @@ test(
             isActive: true,
             stockStatus: "in_stock",
             isReviewed: false,
-            attributes: { awg: "22", color: "white" }
+            attributes: { awg: "22", color: "white", patchcordCode: "022" }
           },
           {
             id: backshellId,
@@ -110,7 +122,7 @@ test(
           }
         ]
       });
-      assert.equal(ingest.summary.committed, 7);
+      assert.equal(ingest.summary.committed, 8);
 
       const listed = await store.listLibraryComponents({
         requestingUserId: "pg-test",
@@ -130,6 +142,9 @@ test(
       assert.ok(updated);
       assert.equal(updated.category, "wire");
       if (updated.category === "wire") {
+        assert.equal(updated.attributes.awg, "22");
+        assert.equal(updated.attributes.cableDesignation, undefined);
+        assert.equal(updated.attributes.patchcordCode, "022");
         assert.equal(updated.attributes.color, "black");
         assert.equal(updated.attributes.milSpec, "M22759/16");
       }
@@ -222,6 +237,7 @@ test(
       });
       assert.equal(archived?.isArchived, true);
       assert.equal(await store.deleteLibraryComponent({ componentId: moduleId }), true);
+      assert.equal(await store.deleteLibraryComponent({ componentId: secondModuleId }), true);
       assert.equal(await store.deleteLibraryComponent({ componentId: contactId }), true);
       assert.equal(await store.deleteLibraryComponent({ componentId: wireId }), true);
       assert.equal(await store.deleteLibraryComponent({ componentId: backshellId }), true);

@@ -11,7 +11,7 @@ const requiredColumns: Record<string, readonly string[]> = {
     "id", "part_id", "url", "storage_key", "view_type", "orientation", "mime_type", "pixel_width",
     "pixel_height", "alt_text", "caption", "sort_order", "is_primary", "source", "revision"
   ],
-  wires: ["cable_designation", "construction", "insulated_conductor_dia_in"],
+  wires: ["cable_designation", "construction", "insulated_conductor_dia_in", "patchcord_code"],
   contacts: ["accepted_insulation_dia_min_in", "accepted_insulation_dia_max_in"],
   labels: [
     "label_style", "material", "fit_diameter_min_in", "fit_diameter_max_in", "printable_width_in",
@@ -30,8 +30,11 @@ export async function assertCatalogSchemaReady(pool: Pick<Pool, "query">): Promi
     columns.filter(column => !available.has(`${table}.${column}`)).map(column => `${table}.${column}`)
   );
   if (missing.length) {
+    const migrations = new Set(missing.map(column =>
+      column === "wires.patchcord_code" ? "034_wire_patchcord_code.sql" : "032_catalog_sections.sql"
+    ));
     throw new Error(
-      `CATALOG_SCHEMA_NOT_READY: Apply 032_catalog_sections.sql to this database before deploying the API. Missing: ${missing.join(", ")}`
+      `CATALOG_SCHEMA_NOT_READY: Apply ${[...migrations].join(" and ")} to this database before deploying the API. Missing: ${missing.join(", ")}`
     );
   }
 }

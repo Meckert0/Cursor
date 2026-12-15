@@ -15,7 +15,6 @@ import {
   deleteModuleBackshellCompat,
   deleteModuleContactCompat,
   deleteModuleStrainReliefCompat,
-  deletePartAlias,
   deletePartRelationship,
   ingestLibraryComponents,
   getPageDescriptions,
@@ -26,7 +25,6 @@ import {
   listModuleBackshellCompat,
   listModuleContactCompat,
   listModuleStrainReliefCompat,
-  listPartAliases,
   listPartRelationships,
   listPartMedia,
   upsertPartMedia,
@@ -37,7 +35,6 @@ import {
   upsertModuleBackshellCompat,
   upsertModuleContactCompat,
   upsertModuleStrainReliefCompat,
-  upsertPartAlias,
   upsertPartRelationship
 } from "@/lib/api";
 import { requireAdminUser } from "@/lib/auth";
@@ -315,27 +312,6 @@ async function deleteModuleStrainReliefAction(formData: FormData) {
   revalidatePath("/admin");
 }
 
-async function upsertAliasAction(formData: FormData) {
-  "use server";
-  await requireAdminUser();
-  await upsertPartAlias({
-    partId: requireFormField(formData, "partId"),
-    codeSystem: requireFormField(formData, "codeSystem"),
-    code: requireFormField(formData, "code")
-  });
-  revalidatePath("/admin");
-}
-
-async function deleteAliasAction(formData: FormData) {
-  "use server";
-  await requireAdminUser();
-  await deletePartAlias({
-    codeSystem: requireFormField(formData, "codeSystem"),
-    code: requireFormField(formData, "code")
-  });
-  revalidatePath("/admin");
-}
-
 function parseParentPositions(raw: string): string[] {
   return raw
     .split(/[,;\s]+/)
@@ -404,7 +380,7 @@ export default async function AdminOverviewPage({ searchParams }: { searchParams
     family: typeof search.family === "string" ? search.family : "",
     databaseTab: typeof search.databaseTab === "string" ? search.databaseTab : "items"
   }).toString();
-  const [users, projects, catalogItems, pageDescriptions, contactWire, moduleContact, moduleBackshell, moduleStrainRelief, aliases, relationships, media] =
+  const [users, projects, catalogItems, pageDescriptions, contactWire, moduleContact, moduleBackshell, moduleStrainRelief, relationships, media] =
     await Promise.all([
       listAdminUsers(),
       listAdminProjectOverview(),
@@ -414,7 +390,6 @@ export default async function AdminOverviewPage({ searchParams }: { searchParams
       listModuleContactCompat(),
       listModuleBackshellCompat(),
       listModuleStrainReliefCompat(),
-      listPartAliases(),
       listPartRelationships(),
       listPartMedia()
     ]);
@@ -546,7 +521,7 @@ export default async function AdminOverviewPage({ searchParams }: { searchParams
         <DatabaseManager
           titles={sectionTitles}
           initialSearch={initialSearch}
-          records={{ items: catalogItems, relationships, aliases, contactWire, moduleContact, moduleBackshell, moduleStrainRelief, media }}
+          records={{ items: catalogItems, relationships, contactWire, moduleContact, moduleBackshell, moduleStrainRelief, media }}
           categoryLabel={categoryLabel}
           currentUserId={signedInUser.id}
           itemActions={{ createAction: createItemAction, editAction: editItemAction, deleteAction: deleteItemAction }}
@@ -555,7 +530,6 @@ export default async function AdminOverviewPage({ searchParams }: { searchParams
             upsertModuleContactAction, deleteModuleContactAction,
             upsertModuleBackshellAction, deleteModuleBackshellAction,
             upsertModuleStrainReliefAction, deleteModuleStrainReliefAction,
-            upsertAliasAction, deleteAliasAction,
             upsertRelationshipAction, deleteRelationshipAction
           }}
           mediaActions={{ upsertAction: upsertMediaAction, deleteAction: deleteMediaAction }}

@@ -265,6 +265,8 @@ test("migration preserves legacy sources, unresolved targets, scoped rules and n
       INSERT INTO contact_wire_compat (contact_part_id, wire_part_id, status, crimp_class) VALUES ('contact','wire','review','B');
     `);
     await db.exec(await readFile(new URL("032_catalog_sections.sql", migrationDirectory), "utf8"));
+    await assert.rejects(assertCatalogSchemaReady(pool), /CATALOG_SCHEMA_NOT_READY: Apply 034_wire_patchcord_code.sql/);
+    await db.exec(await readFile(new URL("034_wire_patchcord_code.sql", migrationDirectory), "utf8"));
     await assert.doesNotReject(assertCatalogSchemaReady(pool));
     const groups = await store.listPartRelationships();
     assert.equal(groups.length, 4, "Derived VPC aggregate is not duplicated as unscoped evidence");

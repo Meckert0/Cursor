@@ -14,7 +14,7 @@ import { PassthroughArtifactDownloadUrlResolver } from "../storage/artifact-down
 import { buildApp } from "../../app.js";
 import { hashPassword } from "../../auth/session.js";
 import { ExportQueueService } from "../../services/export-queue.js";
-import { ensureWireDiameterCatalog } from "../../domain/wire-diameter-catalog.js";
+import { buildWireDiameterCatalog, ensureWireDiameterCatalog, WIRE_DIAMETER_CATALOG_USER_ID } from "../../domain/wire-diameter-catalog.js";
 
 test("PostgreSQL media rejects bundled relative URLs before opening a database connection", async () => {
   let accessed = false;
@@ -48,7 +48,9 @@ for (const migrated of [false, true]) {
   test(`PostgreSQL catalog startup and login work ${migrated ? "with" : "without"} migration 031`, async () => {
     const { db, pool, store } = await database(migrated);
     try {
-      assert.equal((await ensureWireDiameterCatalog(store)).inserted, 47);
+      assert.equal((await ensureWireDiameterCatalog(store)).inserted, 48);
+      assert.deepEqual(await ensureWireDiameterCatalog(store), { inserted: 0, updated: 0, skipped: 48 });
+      assert.equal((await store.listPartAliases()).length, 48);
       assert.deepEqual(await ensureSleeveDiameterCatalog(store), { inserted: 7, updated: 0, skipped: 0 });
       assert.deepEqual(await ensureSleeveDiameterCatalog(store), { inserted: 0, updated: 0, skipped: 7 });
       assert.deepEqual(await ensureCableLabelCatalog(store), { inserted: 9, updated: 0, skipped: 0 });
@@ -139,3 +141,63 @@ for (const migrated of [false, true]) {
     }
   });
 }
+
+test("PostgreSQL wire reconciliation agrees with startup and preserves stock and existing identities", async () => {
+  const { db, store } = await database(false);
+  try {
+    const sql = await readFile(new URL("../../../db/catalog-reconciliations/2026-12-15-wires.sql", import.meta.url), "utf8");
+    const catalog = buildWireDiameterCatalog();
+    const oldWire = catalog.find(item => item.partNumber === "021800")!;
+    await store.ingestLibraryComponents({
+      requestedByUserId: WIRE_DIAMETER_CATALOG_USER_ID, dryRun: false,
+      items: [
+        { ...oldWire, isReviewed: false, stockStatus: "in_stock", partType: undefined, aliases: [],
+          attributes: { ...oldWire.attributes, patchcordCode: undefined, construction: undefined, overallWireFoil: false } },
+        { ...oldWire, id: "prt-wire-tbd-2-awg", partNumber: "TBD-2-AWG", partType: "WIRE_REFERENCE",
+          attributes: { awg: "2", color: "TBD", overallDia: 0.486 }, aliases: [] }
+      ]
+    });
+    await store.upsertPartAlias({ codeSystem: "wire_3digit", code: "001", partId: oldWire.id });
+    await assert.rejects(db.exec(sql), /48 exact wire/);
+    assert.equal((await db.query("SELECT id FROM parts")).rows.length, 2);
+    await store.deletePartAlias({ codeSystem: "wire_3digit", code: "001" });
+    await db.exec(sql);
+    // Reproduce the catalog on main before migration 034, when only the aliases existed.
+    const migration = await readFile(new URL("../../../db/migrations/034_wire_patchcord_code.sql", import.meta.url), "utf8");
+    assert.equal((await db.query("SELECT part_id FROM wires WHERE patchcord_code IS NOT NULL")).rows.length, 0);
+    await db.exec(migration);
+    await assert.rejects(db.exec("UPDATE wires SET patchcord_code = '1' WHERE part_id = 'prt-wire-888527'"), /check constraint/i);
+    const viewer = { requestingUserId: "viewer", canViewAllUnreviewed: false, canViewInactive: false };
+    const wires = await store.listLibraryComponents(viewer);
+    const aliases = await store.listPartAliases();
+    assert.equal(wires.length, 48);
+    assert.equal(aliases.length, 48);
+    for (const item of catalog) {
+      const part = wires.find(row => row.id === item.id);
+      assert.ok(part && part.category === "wire");
+      assert.equal(part.partNumber, item.partNumber);
+      assert.equal(part.family, item.family);
+      assert.equal(part.description, item.description);
+      assert.partialDeepStrictEqual(part.attributes, item.attributes);
+      assert.deepEqual(aliases.find(alias => alias.partId === part.id), { partId: part.id, ...item.aliases[0] });
+    }
+    const preserved = wires.find(row => row.id === oldWire.id);
+    assert.ok(preserved && preserved.category === "wire");
+    assert.equal(preserved.stockStatus, "in_stock");
+    assert.equal(preserved.attributes.overallWireFoil, false);
+    await db.exec(sql);
+    await db.exec(migration);
+    assert.deepEqual(await ensureWireDiameterCatalog(store), { inserted: 0, updated: 1, skipped: 48 });
+    assert.equal((await store.listLibraryComponents({ ...viewer, canViewInactive: true })).length, 48);
+    assert.deepEqual(await ensureWireDiameterCatalog(store), { inserted: 0, updated: 0, skipped: 48 });
+    assert.deepEqual(await store.listLibraryComponents(viewer), wires);
+    assert.deepEqual(await store.listPartAliases(), aliases);
+    const edited = await store.updateLibraryComponent({
+      componentId: "prt-wire-888527", attributes: { color: "Test" }, editedByUserId: "editor"
+    });
+    assert.ok(edited && edited.category === "wire");
+    assert.equal(edited.attributes.patchcordCode, "001");
+  } finally {
+    await db.close();
+  }
+});

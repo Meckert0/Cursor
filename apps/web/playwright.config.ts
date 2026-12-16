@@ -23,7 +23,6 @@ export default defineConfig({
     env: {
       ...process.env,
       ENABLE_LEGACY_HEADER_AUTH: "true",
-      ENABLE_E2E_HOOKS: "true",
       STORE_BACKEND: "memory"
     }
   }

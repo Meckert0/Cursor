@@ -15,7 +15,7 @@ Operational guidance for the async export pipeline (JSON/PDF/XLSX), including fa
    - persist file/object via artifact storage
    - `completed` (with `contentHash` + `artifactUri`) or retry/`failed`
 3. Concurrent workers take a Redis job lock when Redis is configured.
-4. Clients poll `GET /v1/exports/{exportId}` (details UI auto-refreshes every 3s while pending).
+4. Clients poll `GET /v1/exports/{exportId}`.
 
 Postgres (or the local store) is the job record. There is no in-memory queue and no `setTimeout` scheduler on Vercel.
 

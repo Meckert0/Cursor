@@ -350,85 +350,6 @@ export interface RevisionDto {
   };
 }
 
-interface ListRevisionsResponse {
-  items: RevisionDto[];
-}
-
-export interface ValidationResponseDto {
-  validationRunId: string;
-  rulesetVersion: string;
-  status: "completed";
-  summary: {
-    errors: number;
-    warnings: number;
-    infos: number;
-  };
-  results: Array<{
-    severity: "error" | "warning" | "info";
-    code: string;
-    entityType?: string;
-    entityId?: string;
-    message: string;
-  }>;
-}
-
-export interface ValidationRunDto {
-  id: string;
-  revisionId: string;
-  rulesetVersion: string;
-  mode: "quick" | "full";
-  status: "completed";
-  summary: {
-    errors: number;
-    warnings: number;
-    infos: number;
-  };
-  results: Array<{
-    severity: "error" | "warning" | "info";
-    code: string;
-    entityType?: string;
-    entityId?: string;
-    message: string;
-  }>;
-  createdAt: string;
-}
-
-export interface ExportArtifactDto {
-  id: string;
-  revisionId: string;
-  format: "json" | "pdf" | "xlsx";
-  status: "queued" | "processing" | "completed" | "failed";
-  contentHash?: string;
-  artifactUri?: string;
-  downloadUrl?: string;
-  errorMessage?: string;
-  attemptCount?: number;
-  nextAttemptAt?: string;
-  failureKind?: "transient" | "permanent";
-  createdAt: string;
-  updatedAt: string;
-}
-
-interface ListExportsResponse {
-  items: ExportArtifactDto[];
-}
-
-export interface QuoteSubmissionDto {
-  id: string;
-  designId: string;
-  revisionId: string;
-  validationRunId: string;
-  message?: string;
-  idempotencyKey?: string;
-  status: "received";
-  estimatedResponseHours: number;
-  createdAt: string;
-}
-
-interface ListSubmissionsResponse {
-  items: QuoteSubmissionDto[];
-}
-
 export interface AuditEventDto {
   id: string;
   designId: string;
@@ -1063,26 +984,6 @@ export function upsertProjectMember(input: {
   });
 }
 
-export interface DesignLockDto {
-  designId: string;
-  lockedBy: string;
-  expiresAt: string;
-}
-
-export function lockHarness(input: { harnessId: string; ttlSeconds?: number }): Promise<DesignLockDto> {
-  return apiRequest<DesignLockDto>(`/v1/harnesses/${input.harnessId}/lock`, {
-    method: "POST",
-    body: { ttlSeconds: input.ttlSeconds ?? 300 }
-  });
-}
-
-export function unlockHarness(input: { harnessId: string }): Promise<void> {
-  return apiRequest<void>(`/v1/harnesses/${input.harnessId}/unlock`, {
-    method: "POST",
-    body: {}
-  });
-}
-
 export function createDesign(input: { projectId: string; name: string }): Promise<DesignDto> {
   return createHarness(input);
 }
@@ -1104,10 +1005,6 @@ export async function listProjectDesigns(projectId: string): Promise<DesignDto[]
 export async function listProjectHarnesses(projectId: string): Promise<HarnessDto[]> {
   const response = await apiRequest<ListProjectHarnessesResponse>(`/v1/projects/${projectId}/harnesses`);
   return response.items;
-}
-
-export function getDesign(designId: string): Promise<DesignDto> {
-  return getHarness(designId);
 }
 
 export function getHarness(harnessId: string): Promise<HarnessDto> {
@@ -1159,80 +1056,6 @@ export function updateRevisionSnapshot(input: {
   });
 }
 
-export async function listDesignRevisions(designId: string): Promise<RevisionDto[]> {
-  return listHarnessRevisions(designId);
-}
-
-export async function listHarnessRevisions(harnessId: string): Promise<RevisionDto[]> {
-  const response = await apiRequest<ListRevisionsResponse>(`/v1/harnesses/${harnessId}/revisions`);
-  return response.items;
-}
-
-export function createRevision(input: { designId: string }): Promise<RevisionDto> {
-  return createRevisionWithSnapshot({
-    designId: input.designId,
-    snapshot: {
-      connectors: [],
-      junctions: [],
-      paths: [],
-      pinMappings: [],
-      bundles: [],
-      annotations: []
-    }
-  });
-}
-
-export function createRevisionWithSnapshot(input: {
-  designId: string;
-  snapshot: RevisionDto["snapshot"];
-  rulesetVersion?: string;
-  libraryVersion?: string;
-}): Promise<RevisionDto> {
-  return apiRequest<RevisionDto>(`/v1/harnesses/${input.designId}/revisions`, {
-    method: "POST",
-    body: {
-      createdBy: process.env.API_USER_ID ?? "system-user",
-      rulesetVersion: input.rulesetVersion,
-      libraryVersion: input.libraryVersion,
-      snapshot: input.snapshot
-    }
-  });
-}
-
-export function validateRevision(input: { revisionId: string; mode?: "quick" | "full" }): Promise<ValidationResponseDto> {
-  return apiRequest<ValidationResponseDto>(`/v1/revisions/${input.revisionId}/validate`, {
-    method: "POST",
-    body: {
-      mode: input.mode ?? "full"
-    }
-  });
-}
-
-export function createRevisionExport(input: {
-  revisionId: string;
-  format: "json" | "pdf" | "xlsx";
-}): Promise<ExportArtifactDto> {
-  return apiRequest<ExportArtifactDto>(`/v1/revisions/${input.revisionId}/exports`, {
-    method: "POST",
-    body: {
-      format: input.format
-    }
-  });
-}
-
-export async function listRevisionExports(revisionId: string): Promise<ExportArtifactDto[]> {
-  const response = await apiRequest<ListExportsResponse>(`/v1/revisions/${revisionId}/exports`);
-  return response.items;
-}
-
-export function getExport(exportId: string): Promise<ExportArtifactDto> {
-  return apiRequest<ExportArtifactDto>(`/v1/exports/${exportId}`);
-}
-
-export function getValidationRun(validationRunId: string): Promise<ValidationRunDto> {
-  return apiRequest<ValidationRunDto>(`/v1/validations/${validationRunId}`);
-}
-
 export interface BomLineDto {
   category: string;
   partNumber: string;
@@ -1261,36 +1084,6 @@ export interface BomResponseDto {
 
 export function getRevisionBom(revisionId: string): Promise<BomResponseDto> {
   return apiRequest<BomResponseDto>(`/v1/revisions/${revisionId}/bom`);
-}
-
-export function submitDesignForQuote(input: {
-  designId: string;
-  revisionId: string;
-  message?: string;
-  idempotencyKey?: string;
-}): Promise<QuoteSubmissionDto> {
-  return submitHarnessForQuote({
-    harnessId: input.designId,
-    revisionId: input.revisionId,
-    message: input.message,
-    idempotencyKey: input.idempotencyKey
-  });
-}
-
-export function submitHarnessForQuote(input: {
-  harnessId: string;
-  revisionId: string;
-  message?: string;
-  idempotencyKey?: string;
-}): Promise<QuoteSubmissionDto> {
-  return apiRequest<QuoteSubmissionDto>(`/v1/harnesses/${input.harnessId}/submit-for-quote`, {
-    method: "POST",
-    body: {
-      revisionId: input.revisionId,
-      message: input.message,
-      idempotencyKey: input.idempotencyKey
-    }
-  });
 }
 
 export function transitionDesignState(input: {
@@ -1322,15 +1115,6 @@ export function transitionHarnessState(input: {
       comment: input.comment
     }
   });
-}
-
-export async function listDesignSubmissions(designId: string): Promise<QuoteSubmissionDto[]> {
-  return listHarnessSubmissions(designId);
-}
-
-export async function listHarnessSubmissions(harnessId: string): Promise<QuoteSubmissionDto[]> {
-  const response = await apiRequest<ListSubmissionsResponse>(`/v1/harnesses/${harnessId}/submissions`);
-  return response.items;
 }
 
 export async function listDesignAuditEvents(designId: string): Promise<AuditEventDto[]> {

@@ -14,7 +14,6 @@ test("admins edit every page header in place and changes are shared with regular
   const adminProject = page.url();
   await createHarnessOnProjectPage(page, `Admin harness ${token}`);
   const adminCanvas = page.url();
-  const adminRevision = (await page.getByRole("link", { name: "Open Revision Workspace" }).getAttribute("href"))!;
 
   const regularContext = await browser.newContext({ baseURL });
   const regularPage = await regularContext.newPage();
@@ -23,7 +22,6 @@ test("admins edit every page header in place and changes are shared with regular
   const regularProject = regularPage.url();
   await createHarnessOnProjectPage(regularPage, `Reader harness ${token}`);
   const regularCanvas = regularPage.url();
-  const regularRevision = (await regularPage.getByRole("link", { name: "Open Revision Workspace" }).getAttribute("href"))!;
   const original = new Map<PageKey, PageHeaderCopy>();
   const updated = new Map<PageKey, PageHeaderCopy>();
   const routes: Array<[PageKey, string, string | undefined]> = [
@@ -31,7 +29,7 @@ test("admins edit every page header in place and changes are shared with regular
     ["canvas", adminCanvas, regularCanvas],
     ["wirelist", adminCanvas.replace(/\/canvas$/, "/wirelist"), regularCanvas.replace(/\/canvas$/, "/wirelist")],
     ["details", adminCanvas.replace(/\/canvas$/, "/details/new"), regularCanvas.replace(/\/canvas$/, "/details/new")],
-    ["revision", adminRevision, regularRevision], ["library", "/library", "/library"],
+    ["library", "/library", "/library"],
     ["libraryItem", `/library/${partId}`, `/library/${partId}`],
     ["admin", "/admin", undefined], ["datastores", "/admin/datastores", undefined],
     ["login", "/login", undefined], ["register", "/register", undefined]

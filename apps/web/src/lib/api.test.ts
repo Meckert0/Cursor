@@ -1,7 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   archiveLibraryComponent,
-  createRevisionExport,
   extractApiErrorMessage,
   ingestLibraryComponents,
   listContactWireCompat,
@@ -88,29 +87,16 @@ describe("api client flows", () => {
     expect(url).toContain("/v1/harnesses/harness-1/state-transitions");
   });
 
-  it("sends export create payload", async () => {
-    const fetchMock = vi.fn().mockResolvedValue({
-      ok: true,
-      json: async () => ({ id: "exp-1", revisionId: "rev-1", format: "json", status: "queued", createdAt: "", updatedAt: "" })
-    });
-    vi.stubGlobal("fetch", fetchMock);
-
-    await createRevisionExport({ revisionId: "rev-1", format: "json" });
-    const [, options] = fetchMock.mock.calls[0] as [string, RequestInit];
-    expect(options.method).toBe("POST");
-    expect(String(options.body)).toContain('"format":"json"');
-  });
-
   it("extracts core message from API error prefix", () => {
     expect(extractApiErrorMessage("API 403: forbidden")).toBe("forbidden");
     expect(extractApiErrorMessage("plain error")).toBe("plain error");
   });
 
   it("maps API messages to actionable guidance", () => {
-    const actionable = toActionableApiErrorMessage("API 409: Latest validation pass is required before submission.", {
-      "Latest validation pass is required before submission.": "Run validation first, then submit for quote."
+    const actionable = toActionableApiErrorMessage("API 403: Insufficient role for this operation.", {
+      "Insufficient role for this operation.": "Review requires owner role."
     });
-    expect(actionable).toBe("Run validation first, then submit for quote.");
+    expect(actionable).toBe("Review requires owner role.");
   });
 
   it("sends archive request for a library component", async () => {

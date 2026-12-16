@@ -16,7 +16,6 @@ export const DEFAULT_PAGE_HEADERS = {
   canvas: { title: "Harness Canvas", description: "Drag connectors to define a visual harness shape. Connector positions are carried forward in Details. Use node handles to drag-connect paths directly on canvas, including connector-to-junction topology." },
   wirelist: { title: "Wirelist", description: "Harness {harnessName}. Spreadsheet edits autosave into revision snapshot data used by Details." },
   details: { title: "Details", description: "Harness {harnessName}" },
-  revision: { title: "Revision Workspace", description: "Revision {revisionNumber} ({revisionId}) for {harnessName}" },
   library: { title: "Library catalog", description: "Search and filter all item categories." },
   libraryItem: { title: "{partNumber}", description: "{partDescription}" },
   admin: { title: "Admin console", description: "Full visibility across users, projects, harness canvases, and library inventory." },

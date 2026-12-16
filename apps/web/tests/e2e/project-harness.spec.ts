@@ -37,12 +37,12 @@ test("dashboard supports project rename and delete", async ({ page }) => {
 
 test("harness root route redirects to canvas and keeps details access", async ({ page }) => {
   const token = uniqueToken();
-  const projectName = `Blocked Project ${token}`;
-  const harnessName = `Blocked Harness ${token}`;
+  const projectName = `Navigation Project ${token}`;
+  const harnessName = `Navigation Harness ${token}`;
 
   await registerAndSignIn(page, {
-    username: `blocked-${token}`,
-    email: `blocked-${token}@example.com`
+    username: `navigation-${token}`,
+    email: `navigation-${token}@example.com`
   });
   await createProjectAndOpenProjectPage(page, projectName);
   await createHarnessOnProjectPage(page, harnessName);
@@ -51,36 +51,13 @@ test("harness root route redirects to canvas and keeps details access", async ({
   await expect(page).toHaveURL(/\/harnesses\/[0-9a-f-]+\/canvas$/);
   await expect(page.getByRole("heading", { name: "Harness Canvas" })).toBeVisible();
 
-  await page.getByRole("link", { name: "Open Revision Workspace" }).click();
-  await expect(page.getByRole("heading", { name: "Revision Workspace" })).toBeVisible();
-});
+  const removedLinks = page.locator('a[href^="/details/"], a[href^="/revisions/"]');
+  await expect(removedLinks).toHaveCount(0);
+  await page.getByRole("link", { name: "Wirelist" }).click();
+  await expectHeadingWithRetry(page, "Wirelist");
+  await expect(removedLinks).toHaveCount(0);
 
-test("legacy revision routes redirect to details routes", async ({ page }) => {
-  const token = uniqueToken();
-  const projectName = `Redirect Project ${token}`;
-  const harnessName = `Redirect Harness ${token}`;
-
-  await registerAndSignIn(page, {
-    username: `redir-${token}`,
-    email: `redir-${token}@example.com`
-  });
-  await createProjectAndOpenProjectPage(page, projectName);
-  await createHarnessOnProjectPage(page, harnessName);
-
-  const harnessMatch = /\/harnesses\/([0-9a-f-]+)\/canvas$/i.exec(page.url());
-  expect(harnessMatch).toBeTruthy();
-  const harnessId = harnessMatch?.[1] ?? "";
-  await page.goto(`/harnesses/${harnessId}/revisions/new`);
-  await expect(page).toHaveURL(new RegExp(`/harnesses/${harnessId}/details/new$`));
+  await page.getByRole("link", { name: "Details" }).click();
   await expectHeadingWithRetry(page, "Details");
-
-  await page.getByRole("link", { name: "Back to canvas" }).click();
-  const detailsHref = await page.getByRole("link", { name: "Open Revision Workspace" }).getAttribute("href");
-  expect(detailsHref).toBeTruthy();
-  const detailIdMatch = /\/details\/([0-9a-f-]+)$/i.exec(detailsHref ?? "");
-  expect(detailIdMatch).toBeTruthy();
-  const detailId = detailIdMatch?.[1] ?? "";
-  await page.goto(`/revisions/${detailId}`);
-  await expect(page).toHaveURL(new RegExp(`/details/${detailId}$`));
-  await expectHeadingWithRetry(page, "Revision Workspace");
+  await expect(page.getByTestId("details-bom-section")).toBeVisible();
 });

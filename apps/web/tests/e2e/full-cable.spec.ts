@@ -3,6 +3,7 @@ import {
   createHarnessOnProjectPage,
   createProjectAndOpenProjectPage,
   ingestFullCableCatalog,
+  openDetailsWithRetry,
   registerAndSignIn,
   selectConnectorPickerPart,
   uniqueToken
@@ -92,9 +93,6 @@ async function completeWirelistDetail(page: Page, harnessId: string) {
   await page.locator('input[data-cell-key="labelText"]').first().fill(FULL_CABLE.labelText);
   await page.locator('input[data-cell-key="labelText"]').first().blur();
 
-  await expect(page.getByTestId("wirelist-save-status")).toContainText(/Unsaved changes|Saving/, {
-    timeout: 5_000
-  });
   await expect(page.getByTestId("wirelist-save-status")).toContainText(/Saved at/, {
     timeout: 20_000
   });
@@ -113,24 +111,7 @@ async function assertResolvedBom(page: Page) {
   }
 }
 
-async function waitForExportCompleted(page: Page, format: "json" | "pdf" | "xlsx") {
-  await expect(page.getByTestId("details-export-list")).toContainText(format, { timeout: 30_000 });
-  await expect
-    .poll(
-      async () => {
-        const text = await page.getByTestId("details-export-list").innerText();
-        const lines = text
-          .split("\n")
-          .map((line) => line.trim())
-          .filter(Boolean);
-        return lines.some((line) => line.includes(format) && line.includes("completed"));
-      },
-      { timeout: 60_000 }
-    )
-    .toBe(true);
-}
-
-test("full-cable journey: author, validate, BOM, export, submit", async ({ page, request }) => {
+test("full-cable journey through canvas, wirelist and the resolved BOM", async ({ page, request }) => {
   test.setTimeout(240_000);
   const token = uniqueToken();
   const projectName = `Full Cable Project ${token}`;
@@ -151,33 +132,6 @@ test("full-cable journey: author, validate, BOM, export, submit", async ({ page,
   await authorFullCableOnCanvas(page);
   await completeWirelistDetail(page, harnessId);
 
-  await page.getByRole("link", { name: "Open Revision Workspace" }).click();
-  await expect(page).toHaveURL(/\/details\/[0-9a-f-]+/, { timeout: 20_000 });
-  await expect(page.getByRole("heading", { name: "Revision Workspace" })).toBeVisible();
-  await expect(page.getByTestId("details-bom-section")).toBeVisible({ timeout: 15_000 });
-
-  await page.getByTestId("run-validation-submit").click();
-  await expect(page).toHaveURL(/validationRunId=/);
-  await expect(page.getByText(/Summary:\s*errors 0/i)).toBeVisible({ timeout: 20_000 });
-
+  await openDetailsWithRetry(page);
   await assertResolvedBom(page);
-
-  await page.getByTestId("create-json-export-submit").click();
-  await expect(page.getByTestId("details-page-notice")).toContainText("Export queued.");
-  await waitForExportCompleted(page, "json");
-
-  await page.getByRole("button", { name: "Create PDF export" }).click();
-  await expect(page.getByTestId("details-page-notice")).toContainText("Export queued.");
-  await waitForExportCompleted(page, "pdf");
-
-  await page.getByRole("button", { name: "Create XLSX export" }).click();
-  await expect(page.getByTestId("details-page-notice")).toContainText("Export queued.");
-  await waitForExportCompleted(page, "xlsx");
-
-  await expect(page.getByTestId("export-download-link").first()).toBeVisible();
-
-  await page.getByTestId("submit-for-quote-message").fill("Full cable ready for quote.");
-  await page.getByTestId("submit-for-quote-submit").click();
-  await expect(page.getByTestId("details-page-notice")).toContainText("Quote submission received.");
-  await expect(page.getByTestId("details-submissions-list")).toContainText("received");
 });

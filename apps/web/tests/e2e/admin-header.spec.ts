@@ -54,13 +54,11 @@ for (const accountRole of ["admin", "regular"] as const) {
     await expectAdminShortcut(page, isAdmin);
     await createHarnessOnProjectPage(page, `Header harness ${accountRole} ${token}`);
     const canvasUrl = page.url();
-    const revisionUrl = await page.getByRole("link", { name: "Open Revision Workspace" }).getAttribute("href");
     await expectAdminShortcut(page, isAdmin);
 
     const routes = [
       canvasUrl.replace(/\/canvas$/, "/wirelist"),
       canvasUrl.replace(/\/canvas$/, "/details/new"),
-      revisionUrl!,
       "/library",
       `/library/${componentId}`,
       ...(isAdmin ? ["/admin/datastores", "/admin"] : []),

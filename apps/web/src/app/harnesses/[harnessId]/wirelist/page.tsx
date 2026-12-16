@@ -135,7 +135,6 @@ export default async function HarnessWirelistPage({
       revalidatePath(`/harnesses/${harness.id}/wirelist`);
       revalidatePath(`/harnesses/${harness.id}/canvas`);
       revalidatePath(`/harnesses/${harness.id}/details/new`);
-      revalidatePath(`/details/${revision.id}`);
       return {
         ok: true,
         snapshot: updated.snapshot,
@@ -186,7 +185,6 @@ export default async function HarnessWirelistPage({
       });
       revalidatePath(`/harnesses/${harness.id}/canvas`);
       revalidatePath(`/harnesses/${harness.id}/details/new`);
-      revalidatePath(`/details/${revision.id}`);
       return {
         ok: true,
         snapshot: updated.snapshot,
@@ -209,7 +207,6 @@ export default async function HarnessWirelistPage({
           <div className={styles.actions}>
             <Link href={`/harnesses/${harness.id}/canvas`}>Back to canvas</Link>
             <Link href={`/harnesses/${harness.id}/details/new`}>Details</Link>
-            <Link href={`/details/${revision.id}`}>Open Revision Workspace</Link>
           </div>
         </PageHeader>
         <section className={styles.card}>

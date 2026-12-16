@@ -38,10 +38,10 @@ Current browser routes:
 - `/library/[componentId]` - component detail and compatibility hints
 - `/admin/datastores` - owner-focused unreviewed library review queue with filters and approve actions
 - `/projects/[projectId]` - project members/policy, filterable/sortable harness list, and create harness
-- `/harnesses/[harnessId]` - harness workspace and revision links
-- `/harnesses/[harnessId]/canvas` - graphical authoring MVP (drag connectors, add simple connector/path topology, then hand off into structured revision editor)
-- `/harnesses/[harnessId]/revisions/new` - structured revision builder with connector helper hints, local draft persistence, pre-submit diff review, and JSON preview
-- `/revisions/[revisionId]` - validation panel, export actions, status auto-refresh, artifact links, and retry for failed exports
+- `/harnesses/[harnessId]` - opens the harness canvas
+- `/harnesses/[harnessId]/canvas` - graphical connector and path editing
+- `/harnesses/[harnessId]/wirelist` - pin, wire, contact, signal, and label editing
+- `/harnesses/[harnessId]/details/new` - harness summary, cable section totals, and bill of materials
 
 ## Standalone Frontend Commands
 
@@ -58,9 +58,8 @@ npm run test:e2e
 
 ## Test Coverage Notes
 
-- Vitest covers API client request/error helpers and revision builder transformation/validation utilities.
+- Vitest covers API client requests, error handling, and harness editing and calculation utilities.
 - Playwright covers:
   - home/library rendering smoke
-  - critical path flow: create project/harness -> create revision -> validate -> export -> submit
-  - blocked submit guard messaging when validation preconditions are missing
+  - project and harness creation, canvas and wirelist authoring, and BOM review in Details
   - admin datastore moderation flow: filter queue -> bulk approve -> archive

@@ -73,9 +73,6 @@ test("canvas-first flow reaches details workspace", async ({ page }) => {
   await expect(page.getByRole("heading", { name: "Connectors" })).toBeVisible();
   await page.getByRole("link", { name: "Back to canvas" }).click();
   await expect(page.getByRole("heading", { name: "Harness Canvas" })).toBeVisible();
-  await page.getByRole("link", { name: "Open Revision Workspace" }).click();
-  await expect(page).toHaveURL(/\/details\/[0-9a-f-]+/, { timeout: 20_000 });
-  await expect(page.getByRole("heading", { name: "Revision Workspace" })).toBeVisible();
 });
 
 test("add frame defines an ITA housing with per-slot modules", async ({ page, request }) => {

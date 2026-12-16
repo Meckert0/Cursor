@@ -222,7 +222,6 @@ export default async function HarnessCanvasPage({
       revalidatePath(`/harnesses/${harness.id}/canvas`);
       revalidatePath(`/harnesses/${harness.id}/wirelist`);
       revalidatePath(`/harnesses/${harness.id}/details/new`);
-      revalidatePath(`/details/${revision.id}`);
       return {
         ok: true,
         snapshot: updated.snapshot,
@@ -261,7 +260,6 @@ export default async function HarnessCanvasPage({
             <Link href={`/projects/${harness.projectId}`}>Back to project</Link>
             <Link href={`/harnesses/${harness.id}/wirelist`}>Wirelist</Link>
             <Link href={`/harnesses/${harness.id}/details/new`}>Details</Link>
-            <Link href={`/details/${revision.id}`}>Open Revision Workspace</Link>
           </div>
           {adminIsViewingAnotherUsersCanvas ? (
             <div className={styles.modeToggle}>

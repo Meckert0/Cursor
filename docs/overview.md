@@ -11,7 +11,7 @@ The product is a TypeScript Fastify API plus a Next.js browser app. They share o
 3. Create a harness under the project. Opening a harness goes to the canvas.
 4. Author topology and part selection on the **canvas**: connector modules, junctions, cable paths, backshells, and strain reliefs, with undo/redo and server autosave.
 5. Author pin-level, wire, contact, signal, label, and sleeving detail on the **wirelist**. From/To cells use `Connector-Pin` (for example `J1-3`). Saving emits `pinMappings` into the same snapshot.
-6. Open **details** for the current revision: run validation, inspect the BOM, queue JSON/PDF/XLSX exports, lock or unlock the harness, and submit for quote.
+6. Open **Details** to review the harness summary, cable section totals, and bill of materials. The API supports full validation, JSON/PDF/XLSX exports, locking, and quote submission.
 
 Canvas and wirelist both `PATCH` the same revision snapshot. Saves send `expectedSnapshotHash`; a mismatch returns `409 SNAPSHOT_MISMATCH` and the UI asks the user to reload instead of overwriting the other surface.
 
@@ -101,7 +101,7 @@ Operations: `docs/export-operations.md`.
 - **RBAC.** Account role is `regular` or `admin` (`ADMIN_EMAILS` marks admins). Project membership roles are `viewer`, `editor`, `owner`, `supplier_reviewer`. Project-scoped APIs enforce membership.
 - **Locks.** Pessimistic harness lock (`POST .../lock` and `.../unlock`). Redis is required on Vercel; local development can use an in-memory lock manager.
 - **State machine.** Transitions are explicit, permission-checked, and written as audit events.
-- **Submit for quote.** Creates a submission record tied to the revision and its validation run. Clients poll submission status; the details UI lists submissions for the harness.
+- **Submit for quote.** The API creates a submission record tied to the revision and its validation run. Clients can poll for submission status.
 
 ## Runtime architecture
 
@@ -141,8 +141,7 @@ Deployment: `docs/deployment.md`.
 | `/projects/[projectId]` | Members, ruleset policy, harness list |
 | `/harnesses/[harnessId]/canvas` | Graphical authoring |
 | `/harnesses/[harnessId]/wirelist` | Pin/wire/contact/signal/label grid |
-| `/harnesses/[harnessId]/revisions/new` | Structured revision builder |
-| `/details/[revisionId]` | Validate, BOM, export, lock, submit for quote |
+| `/harnesses/[harnessId]/details/new` | Harness summary, cable section totals, and BOM |
 | `/library`, `/library/[componentId]` | Catalog search and part detail |
 | `/admin` | Item database and compatibility manager |
 | `/admin/datastores` | Library review queue |
@@ -168,10 +167,10 @@ Notable domain modules: `src/domain/validator.ts`, `bom.ts`, `library.ts`, `comp
 | `npm run test:validation` | Rules, BOM, compatibility, CPQ normalize/builders, export-queue, env/hosted config |
 | `npm run test:api` | Auth, library bulk ingest, API flow, SQLite/Postgres store integration |
 | `npm run test:web` | Frontend unit tests |
-| `npm run test:web:e2e` | Playwright: auth, project/harness, canvas, wirelist, validate/export, submit, moderation, failure paths, full-cable journey |
+| `npm run test:web:e2e` | Playwright coverage of auth, projects, harnesses, canvas, wirelist, details, moderation, and the full-cable journey |
 | `npm test` | Validation + API + web unit suites |
 
-The full-cable E2E spec (`apps/web/tests/e2e/full-cable.spec.ts`) walks register → project/harness → canvas topology and parts → wirelist pin/contact/signal/label detail → clean validation → library-resolved BOM → JSON/PDF/XLSX export → submit for quote.
+The full-cable E2E spec (`apps/web/tests/e2e/full-cable.spec.ts`) creates a project and harness, authors topology and parts on Canvas, completes the Wirelist, and checks the resolved BOM in Details.
 
 ## Related documentation
 

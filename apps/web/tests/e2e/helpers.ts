@@ -78,22 +78,6 @@ export async function createHarnessOnProjectPage(page: Page, harnessName: string
   await expectHeadingWithRetry(page, "Harness Canvas");
 }
 
-export async function openRevisionWorkspace(page: Page) {
-  await page.getByRole("link", { name: "Open Revision Workspace" }).click();
-  await expect(page).toHaveURL(/\/details\/[0-9a-f-]+/, { timeout: 20_000 });
-  await expectHeadingWithRetry(page, "Revision Workspace");
-  await expect(page.getByTestId("details-bom-section")).toBeVisible({ timeout: 15_000 });
-}
-
-export async function createProjectHarnessAndOpenDetails(
-  page: Page,
-  input: { projectName: string; harnessName: string }
-) {
-  await createProjectAndOpenProjectPage(page, input.projectName);
-  await createHarnessOnProjectPage(page, input.harnessName);
-  await openRevisionWorkspace(page);
-}
-
 export async function getSessionCookieHeader(page: Page): Promise<string> {
   const cookies = await page.context().cookies();
   const session = cookies.find((cookie) => cookie.name === "cdt_session");
@@ -122,27 +106,6 @@ export async function apiAsPageUser(
     data: options.data,
     failOnStatusCode: options.failOnStatusCode ?? false
   });
-}
-
-export async function registerUserViaApi(
-  request: APIRequestContext,
-  input: { username: string; email: string; password?: string }
-) {
-  const password = input.password ?? "pass1234!";
-  const response = await request.post(`${API_BASE_URL}/v1/auth/register`, {
-    data: {
-      username: input.username,
-      email: input.email,
-      password
-    },
-    failOnStatusCode: false
-  });
-  expect(response.ok()).toBeTruthy();
-  const body = (await response.json()) as {
-    user: { id: string; email: string };
-    sessionToken: string;
-  };
-  return { ...body, password };
 }
 
 export function uniqueToken() {

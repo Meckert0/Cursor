@@ -14,7 +14,6 @@ import { hashSessionToken, parseCookieHeader } from "./auth/session.js";
 import { resolveAccountRole } from "./auth/admin.js";
 import { registerAuthRoutes } from "./routes/auth.js";
 import { registerDesignRoutes } from "./routes/designs.js";
-import { registerE2eHookRoutes } from "./routes/e2e-hooks.js";
 import { registerLibraryRoutes } from "./routes/library.js";
 import { registerMaintenanceRoutes } from "./routes/maintenance.js";
 import { registerProjectRoutes } from "./routes/projects.js";
@@ -136,10 +135,6 @@ export function buildApp(deps: {
   registerRevisionRoutes(app);
   registerRulesetRoutes(app);
   registerMaintenanceRoutes(app);
-
-  if ((process.env.ENABLE_E2E_HOOKS ?? "false").toLowerCase() === "true") {
-    registerE2eHookRoutes(app);
-  }
 
   return app;
 }

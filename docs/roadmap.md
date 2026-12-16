@@ -14,7 +14,7 @@ Get one cable completely working from start to finish, with a complete bill of m
 
 - Core platform foundations are complete: RBAC, project/harness/revision lifecycle, persistence modes, locking, artifact storage abstraction, and observability baseline.
 - Hosted architecture is in place on Vercel (PostgreSQL, Redis, S3 or Vercel Blob). Local development still defaults to SQLite and file artifacts. See `docs/deployment.md`.
-- The workflow shell works end to end in the browser: author on canvas/wirelist, validate, export (JSON/PDF/XLSX), and submit for quote.
+- Users author harnesses on Canvas and Wirelist and review the BOM in Details. The API supports validation, export (JSON/PDF/XLSX), and quote submission.
 - Rules depth v2, the E2E journey matrix, library governance, canvas persistence/hardening, export reliability v1, wirelist pin-mapping authoring (Phase A), BOM completeness (Phase C), canvas/wirelist data-integrity hardening (Phase D), and the full-cable E2E acceptance journey (Phase E) are shipped.
 - The catalog starts empty. Phase B shipped a starter seed, then that automatic seed was removed; ingest parts via admin, the library API, `npm run import:cpq`, or `npm run import:vpc-catalog`.
 - The Complete-Cable MVP exit criteria are met. Notifications and datastore-admin breadth remain deferred post-MVP.
@@ -29,7 +29,7 @@ Get one cable completely working from start to finish, with a complete bill of m
 - Canonical revision model and immutable revision flow.
 - Project/design lifecycle APIs and browser flows.
 - Rules engine v2 (topology + electrical + compatibility + manufacturability; ruleset/mode-gated severity).
-- E2E journey matrix (auth, project/harness, canvas, validate/export, submit-for-quote, moderation, wirelist, failure paths) with CI trace upload.
+- E2E journey matrix (auth, project/harness, canvas, wirelist, details, moderation) with CI trace upload.
 - Library governance v1 (first-class compatibility columns, archive/restore, review policies).
 - Canvas persistence and hardening v1 (server snapshot autosave, undo/redo, junction properties, module split).
 - Connector picker redesign: nearly full-width dialog, filter options across the top, independent sorting/filtering for every information column, optional columns, part previews with explicit confirmation, and responsive keyboard-accessible connector/frame-slot selection. Existing compatibility, undo, and autosave paths are preserved.
@@ -43,7 +43,7 @@ Get one cable completely working from start to finish, with a complete bill of m
 - Starter library catalog (Phase B: originally seeded across memory, sqlite, and postgres; automatic seed later removed — catalog now starts empty).
 - BOM completeness (Phase C: backshell/strain-relief connector fields + canvas pickers, library-resolved sleeving, wire AWG/color on BOM lines).
 - Canvas/wirelist data-integrity hardening (Phase D: optimistic concurrency on snapshot PATCH, conflict UI, wirelist→canvas revalidation, sleeving column).
-- Full-cable E2E acceptance journey (Phase E: canonical fixture + browser journey through author → validate → resolved BOM → export → submit).
+- Full-cable E2E acceptance journey through canvas and wirelist authoring to the resolved BOM in Details.
 
 ### In Progress
 
@@ -117,7 +117,7 @@ Shipped:
 
 - Canonical fully-specified cable fixture (`src/domain/fixtures/full-cable.complete.json`) covering connectors, pin mappings, contacts, signals, labels, sleeving, backshells, and strain reliefs against seeded library parts.
 - Fixture-backed validation/BOM unit coverage.
-- E2E acceptance spec (`apps/web/tests/e2e/full-cable.spec.ts`): register → create project/harness → author topology and parts on canvas → complete pin/contact/signal/label detail on wirelist → validate clean → assert every BOM line resolves with expected part numbers and quantities → export JSON/PDF/XLSX → submit for quote.
+- The E2E acceptance spec (`apps/web/tests/e2e/full-cable.spec.ts`) covers registration, project and harness creation, canvas and wirelist authoring, and checks for resolved BOM lines with the expected parts and quantities in Details.
 
 Acceptance: the spec passes in CI and is the standing acceptance test for "one cable working start to finish with a complete BOM."
 

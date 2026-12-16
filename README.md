@@ -67,7 +67,7 @@ Connector side-profile image import and canvas display are documented in
 [`docs/part-side-profiles.md`](docs/part-side-profiles.md).
 
 - Fastify API with versioned routes under `/v1`
-- Next.js browser frontend shell in `apps/web` (projects -> harness creation -> revision builder -> validate/export)
+- Next.js browser frontend in `apps/web` for project and harness creation, Canvas, Wirelist, and Details
 - Store backend selection:
   - `STORE_BACKEND=sqlite` (**default** — durable local file via `SQLITE_PATH`, default `./data/app.db`)
   - `STORE_BACKEND=postgres` (durable relational persistence)

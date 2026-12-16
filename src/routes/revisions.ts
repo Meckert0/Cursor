@@ -114,6 +114,7 @@ const snapshotSchema = z.object({
         toConnectorId: z.string(),
         pathType: z.string(),
         wirelistManaged: z.boolean().optional(),
+        lengthFromCanvas: z.boolean().optional(),
         fromLocation: z.string().optional(),
         toLocation: z.string().optional(),
         length: z.number().finite().nonnegative().optional(),

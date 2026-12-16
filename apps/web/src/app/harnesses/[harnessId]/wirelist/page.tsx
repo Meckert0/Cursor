@@ -13,6 +13,7 @@ import {
   type RevisionDto
 } from "@/lib/api";
 import { requireSignedInUser } from "@/lib/auth";
+import { refreshCanvasWireLengths } from "@/lib/wirelist-length";
 import { buildWirelistXlsxBuffer } from "@/lib/wirelist-xlsx-export";
 import {
   buildWirelistNodeIds,
@@ -126,7 +127,10 @@ export default async function HarnessWirelistPage({
           error: errors[0]
         };
       }
-      const nextSnapshot = wirelistRowsToSnapshot(revision.snapshot, importedRows, connectorCatalog);
+      const nextSnapshot = refreshCanvasWireLengths(
+        wirelistRowsToSnapshot(revision.snapshot, importedRows, connectorCatalog),
+        connectorCatalog
+      );
       const updated = await updateRevisionSnapshot({
         revisionId: revision.id,
         snapshot: nextSnapshot,

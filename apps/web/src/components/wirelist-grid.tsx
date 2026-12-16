@@ -13,6 +13,7 @@ import {
 } from "react";
 import type { LibraryComponentDto, RevisionDto } from "@/lib/api";
 import { readCanvasDraftSnapshot } from "@/lib/cable-canvas-utils";
+import { buildWireLengthCalculator, verifyWireLength } from "@/lib/wirelist-length";
 import { buildColumnsCounted } from "@/lib/wirelist-columns-counted";
 import {
   buildConnectorPositionLookup,
@@ -261,7 +262,7 @@ export function WirelistGrid({
 }) {
   const [baselineSnapshot, setBaselineSnapshot] = useState(initialSnapshot);
   const [baselineHash, setBaselineHash] = useState(initialSnapshotHash);
-  const [rows, setRows] = useState<WirelistRow[]>(() => normalizeRows(snapshotToWirelistRows(initialSnapshot)));
+  const [inputRows, setRows] = useState<WirelistRow[]>(() => normalizeRows(snapshotToWirelistRows(initialSnapshot)));
   const [selectedRowIds, setSelectedRowIds] = useState<string[]>([]);
   const [history, setHistory] = useState<WirelistRow[][]>([]);
   const [redoHistory, setRedoHistory] = useState<WirelistRow[][]>([]);
@@ -273,7 +274,8 @@ export function WirelistGrid({
   const [zoomLevel, setZoomLevel] = useState(1);
   const [verifierEnabled, setVerifierEnabled] = useState(false);
   const [columnsCountedOpen, setColumnsCountedOpen] = useState(false);
-  const [draftConnectors, setDraftConnectors] = useState<RevisionDto["snapshot"]["connectors"] | null>(null);
+  const [draftCanvas, setDraftCanvas] = useState<ReturnType<typeof readCanvasDraftSnapshot> | null>(null);
+  const [clearedLengthId, setClearedLengthId] = useState<string | null>(null);
   const [resizingColumnId, setResizingColumnId] = useState<string | null>(null);
   const retryTimeoutRef = useRef<number | null>(null);
   const saveGenerationRef = useRef(0);
@@ -287,7 +289,7 @@ export function WirelistGrid({
     () => new Map(wireOptions.map((wire) => [wire.partNumber.trim().toLowerCase(), wire.id])),
     [wireOptions]
   );
-  const connectorSource = draftConnectors ?? baselineSnapshot.connectors;
+  const connectorSource = draftCanvas?.connectors ?? baselineSnapshot.connectors;
   const effectiveSnapshot = useMemo(
     () => ({
       ...baselineSnapshot,
@@ -300,6 +302,15 @@ export function WirelistGrid({
     [connectorSource, connectorCatalog]
   );
   const nodeIds = useMemo(() => buildWirelistNodeIds(effectiveSnapshot), [effectiveSnapshot]);
+  const calculateLength = useMemo(
+    () => buildWireLengthCalculator(baselineSnapshot, connectorCatalog, draftCanvas ?? baselineSnapshot),
+    [baselineSnapshot, connectorCatalog, draftCanvas]
+  );
+  const estimates = useMemo(() => inputRows.map(calculateLength), [calculateLength, inputRows]);
+  const rows = useMemo(() => inputRows.map((row, index) => {
+    if (row.length.trim() && !row.lengthFromCanvas) return row;
+    return { ...row, lengthFromCanvas: true, length: String(estimates[index].inches ?? "") };
+  }), [inputRows, estimates]);
   const columnsCounted = useMemo(
     () => (columnsCountedOpen ? buildColumnsCounted(rows) : null),
     [columnsCountedOpen, rows]
@@ -324,7 +335,7 @@ export function WirelistGrid({
   }, []);
 
   useEffect(() => {
-    setDraftConnectors(readCanvasDraftSnapshot(revisionId, baselineSnapshot).connectors);
+    setDraftCanvas(readCanvasDraftSnapshot(revisionId, baselineSnapshot));
   }, [revisionId, baselineSnapshot]);
 
   useEffect(() => {
@@ -469,6 +480,9 @@ export function WirelistGrid({
   }
 
   function setRowCellValue(row: WirelistRow, key: keyof WirelistRow, value: string): WirelistRow {
+    if (key === "length") {
+      return { ...row, length: value, lengthFromCanvas: !value.trim() };
+    }
     if (key === "wirePartNumber") {
       const resolvedWireComponentId = wireOptionByPartNumber.get(value.trim().toLowerCase()) ?? "";
       return {
@@ -807,6 +821,7 @@ export function WirelistGrid({
               const isDraftRow = rowIndex === rows.length;
               const isSelected = selectedRowIds.includes(row.id);
               const shouldVerify = verifierEnabled && !isDraftRow;
+              const lengthCheck = shouldVerify ? verifyWireLength(row.length, estimates[rowIndex]) : undefined;
               const diameterError = shouldVerify ? wirelistDiameterError(row, wireOptions) : undefined;
               const fromCheck = shouldVerify
                 ? verifyWirelistLocation(row.fromLocation, connectorPositions)
@@ -931,12 +946,19 @@ export function WirelistGrid({
                     }}
                   />
                 </td>
-                <td>
+                <td className={verifierCellClass(lengthCheck?.state ?? "empty")} title={lengthCheck?.message ?? undefined}>
                   <input
-                    value={row.length}
+                    value={clearedLengthId === row.id && row.lengthFromCanvas ? "" : row.length}
+                    aria-label={`Length (in) for run ${row.runNumber}`}
+                    aria-invalid={lengthCheck?.state === "invalid" ? true : undefined}
+                    title={lengthCheck?.message ?? undefined}
                     data-row-index={rowIndex}
                     data-cell-key="length"
-                    onChange={(event) => updateCell(rowIndex, "length", event.target.value)}
+                    onChange={(event) => {
+                      setClearedLengthId(event.target.value === "" ? row.id : null);
+                      updateCell(rowIndex, "length", event.target.value);
+                    }}
+                    onBlur={() => setClearedLengthId(null)}
                     onKeyDown={(event) => handleCellKeyDown(rowIndex, "length", event)}
                     onPaste={(event) => {
                       event.preventDefault();

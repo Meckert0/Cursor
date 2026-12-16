@@ -105,6 +105,67 @@ describe("WirelistGrid verifier", () => {
     }
   });
 
+  it("calculates lengths without the verifier, checks overrides on hover and restores automatic length on clear", async () => {
+    vi.useFakeTimers();
+    const data = snapshot();
+    data.connectors.push({ id: "c2", reference: "J2", pins: [{ id: "1", number: "1" }] });
+    data.paths.push({ id: "section", pathType: "cable", fromConnectorId: "c1", toConnectorId: "c2", length: 12 });
+    const save = vi.fn(async ({ snapshot }: { snapshot: RevisionDto["snapshot"] }) => ({ ok: true, snapshot }));
+    render(
+      <WirelistGrid
+        revisionId="rev-length"
+        initialSnapshot={data}
+        initialSnapshotHash="hash"
+        wireCatalog={[]}
+        connectorCatalog={[{
+          id: "f", category: "frame", family: "i1", side: "ITA", partNumber: "MOD-1", description: "",
+          isActive: true, isReviewed: true, stockStatus: "unknown", attributes: {},
+          createdByUserId: "test", createdAt: "", lastEditedByUserId: "test", lastEditedAt: "", updatedAt: ""
+        }]}
+        importWirelistAction={async () => ({ ok: false })}
+        exportWirelistAction={async () => ({ ok: false })}
+        saveWirelistAction={save}
+      />
+    );
+    const [length, draft] = document.querySelectorAll<HTMLInputElement>('[data-cell-key="length"]');
+    const cell = length.closest("td");
+    const to = document.querySelector<HTMLInputElement>('[data-cell-key="toLocation"]')!;
+    const toggle = screen.getByRole("switch");
+    expect(length).toHaveValue("");
+    fireEvent.change(to, { target: { value: "J2 - 1" } });
+    expect(length).toHaveValue("18");
+    expect(cell).not.toHaveAttribute("title");
+    fireEvent.click(toggle);
+    expect(cell).toHaveClass(styles.cellValid);
+    expect(draft.closest("td")).not.toHaveAttribute("title");
+    fireEvent.change(length, { target: { value: "20" } });
+    expect(cell).toHaveClass(styles.cellInvalid);
+    expect(length).toHaveAccessibleDescription(/Expected 18 in .*12 in on the canvas .*6 in for J1 i1 ITA/);
+    await act(() => vi.advanceTimersByTimeAsync(1000));
+    expect(save.mock.calls[0][0].snapshot.paths[1].length).toBe(20);
+    expect(save.mock.calls[0][0].snapshot.paths[1].lengthFromCanvas).toBeUndefined();
+    fireEvent.change(to, { target: { value: "missing" } });
+    expect(length).toHaveValue("20");
+    expect(cell).toHaveClass(styles.cellPartial);
+    expect(length).toHaveAccessibleDescription(/Both endpoints/);
+    fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+    expect(cell).toHaveClass(styles.cellInvalid);
+    fireEvent.change(length, { target: { value: "" } });
+    expect(length).toHaveValue("");
+    fireEvent.blur(length);
+    expect(length).toHaveValue("18");
+    expect(cell).toHaveClass(styles.cellValid);
+    await act(() => vi.advanceTimersByTimeAsync(1000));
+    expect(save.mock.calls[1][0].snapshot.paths[1]).toMatchObject({ length: 18, lengthFromCanvas: true });
+    fireEvent.paste(length, { clipboardData: { getData: () => "14" } });
+    expect(length).toHaveValue("14");
+    expect(cell).toHaveClass(styles.cellInvalid);
+    fireEvent.click(toggle);
+    expect(cell).not.toHaveClass(styles.cellInvalid);
+    expect(cell).not.toHaveAttribute("title");
+    expect(length).toHaveValue("14");
+  });
+
   it("keeps typed locations and only flags them when the verifier is on", () => {
     render(
       <WirelistGrid

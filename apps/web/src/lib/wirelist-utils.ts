@@ -30,6 +30,7 @@ export type WirelistRow = {
   wireAwg: string;
   wirePartNumber: string;
   length: string;
+  lengthFromCanvas?: boolean;
   wireColor: string;
   wireGroup: string;
   toLocation: string;
@@ -355,6 +356,7 @@ export function snapshotToWirelistRows(snapshot: RevisionDto["snapshot"]): Wirel
     fromSignalDescription: path.fromSignalDescription ?? "",
     wireAwg: path.wireAwg ?? "",
     wirePartNumber: path.wirePartNumber ?? "",
+    lengthFromCanvas: path.lengthFromCanvas,
     length: typeof path.length === "number" ? String(path.length) : "",
     wireColor: path.wireColor ?? "",
     wireGroup: path.wireGroup ?? "",
@@ -465,11 +467,15 @@ export function wirelistRowsToSnapshot(
       id: pathId,
       runNumber: parseRunNumber(row.runNumber, index),
       wireName: row.wireName || `wire${index + 1}`,
-      fromConnectorId: fromEndpoint.nodeId,
-      toConnectorId: toEndpoint.nodeId,
+      // Keep legacy endpoint IDs when a run never had location text.
+      fromConnectorId: !row.fromLocation && !replacedPath?.fromLocation && replacedPath
+        ? replacedPath.fromConnectorId : fromEndpoint.nodeId,
+      toConnectorId: !row.toLocation && !replacedPath?.toLocation && replacedPath
+        ? replacedPath.toConnectorId : toEndpoint.nodeId,
       pathType: "wire",
       wirelistManaged: true,
-      length: hasNumericLength ? parsedLength : replacedPath?.length,
+      length: hasNumericLength ? parsedLength : undefined,
+      lengthFromCanvas: row.lengthFromCanvas || undefined,
       sleeving: row.sleeving !== "none" ? row.sleeving : (replacedPath?.sleeving ?? row.sleeving),
       wireComponentId: row.wireComponentId || undefined,
       fromContact: fromContact || undefined,
@@ -902,7 +908,7 @@ export function parseImportedWirelistRows(input: {
       fromSignalDescription: getValue(record, resolved, "From Signal Desc") || existing?.fromSignalDescription || "",
       wireAwg: getValue(record, resolved, "Wire AWG") || existing?.wireAwg || "",
       wirePartNumber,
-      length: getValue(record, resolved, "Length (in)") || existing?.length || "",
+      length: getValue(record, resolved, "Length (in)"),
       wireColor: getValue(record, resolved, "Wire Color") || existing?.wireColor || "",
       wireGroup: getValue(record, resolved, "Wire Group") || existing?.wireGroup || "",
       toLocation: getValue(record, resolved, "To Location (Conn-Pin)") || existing?.toLocation || "",

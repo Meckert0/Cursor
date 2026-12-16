@@ -125,6 +125,7 @@ export interface DesignSnapshot {
     pathType: string;
     /** Set on rows owned by the wirelist, including rows whose cells are blank. */
     wirelistManaged?: boolean;
+    lengthFromCanvas?: boolean;
     /** Conn-Pin text shown in the wirelist. Kept even when the canvas node is gone. */
     fromLocation?: string;
     toLocation?: string;

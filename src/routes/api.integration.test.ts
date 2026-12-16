@@ -1091,6 +1091,7 @@ test("snapshot patch keeps wirelist text when a connector is deleted", async () 
       toConnectorId: "c2",
       pathType: "wire",
       wirelistManaged: true,
+      lengthFromCanvas: true,
       fromLocation: "J2 - 4",
       toLocation: "Splice-A",
       fromContact: "CNT-1",
@@ -1170,6 +1171,7 @@ test("snapshot patch keeps wirelist text when a connector is deleted", async () 
     assert.equal(patched.snapshot.paths[0]?.toContact, "CNT-4");
     assert.equal(patched.snapshot.paths[0]?.wirePartNumber, "M22759/16-22");
     assert.equal(patched.snapshot.paths[0]?.length, 12);
+    assert.equal(patched.snapshot.paths[0]?.lengthFromCanvas, true);
     assert.equal(patched.snapshot.paths[0]?.notes, "keep me");
     assert.equal(patched.snapshot.pinMappings[0]?.id, "m1");
     assert.equal(patched.snapshot.pinMappings[0]?.toConnectorId, "c2");

@@ -234,6 +234,8 @@
   background: #ffc7ce !important;
 }
 
+.table td.cellValid input:focus,
+.table td.cellPartial input:focus,
 .table td.cellInvalid input:focus {
   background: transparent;
 }

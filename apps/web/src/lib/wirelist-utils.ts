@@ -1,3 +1,4 @@
+import { resolveWireDiameter } from "../../../../src/domain/tubing-rules";
 import { compatibilityStatus } from "../../../../src/domain/compatibility-rules";
 import { isSimHost } from "./sim-modules";
 import type { LibraryComponentDto, RevisionDto, SimInsertAssignmentDto } from "./api";
@@ -698,6 +699,31 @@ export function buildConnectorPositionLookup(
   return lookup;
 }
 
+export function wirelistDiameterError(
+  row: Pick<WirelistRow, "wireComponentId" | "wirePartNumber">,
+  wireCatalog: LibraryComponentDto[]
+): string | undefined {
+  const result = resolveWireDiameter(row, wireCatalog);
+  switch (result.issue) {
+    case null:
+      return undefined;
+    case "undefined-wire":
+      return "No wire or patchcord is defined for this run.";
+    case "unknown-part":
+      return "Wire or patchcord not found in the Item Database.";
+    case "unknown-code":
+      return `No wire matches patchcord wire code ${result.code}.`;
+    case "ambiguous-code":
+      return `More than one wire matches patchcord wire code ${result.code}.`;
+    case "missing-diameter":
+      return "The wire has no overall diameter in the Item Database.";
+    case "zero-diameter":
+      return "The wire’s overall diameter is zero in the Item Database.";
+    case "invalid-diameter":
+      return "The wire’s overall diameter must be a positive number.";
+  }
+}
+
 export function verifyWirelistLocation(
   value: string,
   connectorPositions: Map<string, Set<string>>
@@ -887,7 +913,8 @@ export function parseImportedWirelistRows(input: {
       notes: getValue(record, resolved, "Notes") || existing?.notes || "",
       wireName: existing?.wireName || `wire${index + 1}`,
       sleeving,
-      wireComponentId: mappedWireComponentId || existing?.wireComponentId || ""
+      wireComponentId: mappedWireComponentId ||
+        (existing?.wirePartNumber.trim().toLowerCase() === wirePartNumber.toLowerCase() ? existing.wireComponentId : "")
     };
   });
   return parsedRows.filter((row) =>

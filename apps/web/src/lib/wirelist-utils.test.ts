@@ -322,6 +322,18 @@ describe("wirelist-utils", () => {
     expect(rows[0]?.toSignalDescription).toBe("OUT");
   });
 
+  it("does not reuse the previous wire diameter when importing a changed or cleared part number", () => {
+    const existing = blankRow({ fromLocation: "J1", wireComponentId: "old-wire", wirePartNumber: "OLD" });
+    for (const wirePartNumber of ["UNKNOWN", ""]) {
+      const rows = parseImportedWirelistRows({
+        records: wirelistRowsToTemplateRecords([{ ...existing, wirePartNumber }]),
+        existingRows: [existing],
+        wireCatalog: []
+      });
+      expect(rows[0].wireComponentId).toBe("");
+    }
+  });
+
   it("serializes rows into template records", () => {
     const rows = snapshotToWirelistRows(snapshot);
     const records = wirelistRowsToTemplateRecords(rows);

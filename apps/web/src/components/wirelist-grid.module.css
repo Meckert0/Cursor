@@ -234,6 +234,10 @@
   background: #ffc7ce !important;
 }
 
+.table td.cellInvalid input:focus {
+  background: transparent;
+}
+
 .table tbody tr td.cellPartial,
 .table tbody tr td.cellInvalid {
   cursor: help;

@@ -655,24 +655,42 @@ function resolveSnapshotEndpointNodeId(
   return "";
 }
 
-export function readWireOverallDiameterIn(part: { category?: string; attributes?: object | null } | undefined): number | null {
-  if (!part || part.category !== "wire") {
-    return null;
+type DiameterPart = { category?: string; attributes?: object | null };
+type WireRun = { wireComponentId?: string; wirePartNumber?: string };
+type WireResolver = (wire: WireRun) => DiameterPart | undefined;
+
+type WireDiameterResult =
+  | { diameterIn: number; issue: null }
+  | { diameterIn: null; issue: "undefined-wire" | "unknown-part" | "missing-diameter" | "zero-diameter" | "invalid-diameter" }
+  | { diameterIn: null; issue: "unknown-code" | "ambiguous-code"; code: string };
+
+function inspectWireDiameter(part: DiameterPart | undefined): WireDiameterResult {
+  if (part?.category !== "wire") {
+    return { diameterIn: null, issue: "unknown-part" };
   }
   const raw = readAttr(part.attributes, "overallDia");
-  const value = typeof raw === "number" ? raw : typeof raw === "string" && raw.trim() ? Number(raw) : Number.NaN;
-  return Number.isFinite(value) && value > 0 ? value : null;
+  if (raw == null || (typeof raw === "string" && !raw.trim())) {
+    return { diameterIn: null, issue: "missing-diameter" };
+  }
+  const value = typeof raw === "number" ? raw : typeof raw === "string" ? Number(raw) : Number.NaN;
+  if (value === 0) {
+    return { diameterIn: null, issue: "zero-diameter" };
+  }
+  return Number.isFinite(value) && value > 0
+    ? { diameterIn: value, issue: null }
+    : { diameterIn: null, issue: "invalid-diameter" };
 }
 
-type WireRun = { wireComponentId?: string; wirePartNumber?: string };
-type WireResolver = (wire: WireRun) => { category?: string; attributes?: object | null } | undefined;
+export function readWireOverallDiameterIn(part: DiameterPart | undefined): number | null {
+  return inspectWireDiameter(part).diameterIn;
+}
 
-/** Resolve the wire for sizing only. The full patchcord number stays on the purchasing line. */
-export function lookupWireOverallDiameterIn(
+/** The wirelist verifier and bundle sizing must resolve the same wire. */
+export function resolveWireDiameter(
   wire: WireRun,
   catalog: readonly TubingCatalogPart[],
   resolveWire?: WireResolver
-): number | null {
+): WireDiameterResult {
   const partNumber = wire.wirePartNumber?.trim().toLowerCase();
   // Non-BOM parentheses and the HALF marker don't affect the wire's cross section.
   const bare = partNumber?.replace(/^\((.*)\)$/, "$1").trim();
@@ -682,25 +700,38 @@ export function lookupWireOverallDiameterIn(
     const matches = catalog.filter(
       (part) => part.category === "wire" && readAttr(part.attributes, "patchcordCode") === code
     );
-    if (matches.length > 0) {
-      return matches.length === 1 ? readWireOverallDiameterIn(matches[0]) : null;
+    if (matches.length > 1) {
+      return { diameterIn: null, issue: "ambiguous-code", code };
+    }
+    if (matches.length === 1) {
+      return inspectWireDiameter(matches[0]);
     }
   } else {
     if (resolveWire) {
-      return readWireOverallDiameterIn(resolveWire(wire));
+      return inspectWireDiameter(resolveWire(wire));
     }
     const id = wire.wireComponentId?.trim();
     const linked = id && catalog.find((part) => part.id === id);
     if (linked) {
-      return readWireOverallDiameterIn(linked);
+      return inspectWireDiameter(linked);
     }
   }
   if (!partNumber) {
-    return null;
+    return { diameterIn: null, issue: wire.wireComponentId?.trim() ? "unknown-part" : "undefined-wire" };
   }
-  return readWireOverallDiameterIn(
-    catalog.find((part) => part.category === "wire" && part.partNumber.trim().toLowerCase() === partNumber)
-  );
+  const exact = catalog.find((part) => part.category === "wire" && part.partNumber.trim().toLowerCase() === partNumber);
+  if (!exact && code) {
+    return { diameterIn: null, issue: "unknown-code", code };
+  }
+  return inspectWireDiameter(exact);
+}
+
+export function lookupWireOverallDiameterIn(
+  wire: WireRun,
+  catalog: readonly TubingCatalogPart[],
+  resolveWire?: WireResolver
+): number | null {
+  return resolveWireDiameter(wire, catalog, resolveWire).diameterIn;
 }
 
 function computeBundleDiameterIn(wireDiameters: ReadonlyArray<number | null>): number | null {

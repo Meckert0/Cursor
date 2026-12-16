@@ -23,6 +23,7 @@ import {
   validateWirelistRows,
   verifyWirelistContact,
   verifyWirelistLocation,
+  wirelistDiameterError,
   wirelistRowsToSnapshot,
   type WirelistContactRelationshipRow,
   type WirelistLocationState,
@@ -806,6 +807,7 @@ export function WirelistGrid({
               const isDraftRow = rowIndex === rows.length;
               const isSelected = selectedRowIds.includes(row.id);
               const shouldVerify = verifierEnabled && !isDraftRow;
+              const diameterError = shouldVerify ? wirelistDiameterError(row, wireOptions) : undefined;
               const fromCheck = shouldVerify
                 ? verifyWirelistLocation(row.fromLocation, connectorPositions)
                 : { state: "empty" as WirelistLocationState, message: null };
@@ -913,9 +915,12 @@ export function WirelistGrid({
                     }}
                   />
                 </td>
-                <td>
+                <td className={diameterError ? styles.cellInvalid : undefined} title={diameterError}>
                   <input
                     value={row.wirePartNumber}
+                    aria-label={`Wire/Patchcord P/N for run ${row.runNumber}`}
+                    aria-invalid={diameterError ? true : undefined}
+                    title={diameterError}
                     data-row-index={rowIndex}
                     data-cell-key="wirePartNumber"
                     onChange={(event) => updateCell(rowIndex, "wirePartNumber", event.target.value)}

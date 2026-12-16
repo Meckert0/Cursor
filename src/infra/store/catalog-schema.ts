@@ -12,7 +12,7 @@ const requiredColumns: Record<string, readonly string[]> = {
     "pixel_height", "alt_text", "caption", "sort_order", "is_primary", "source", "revision"
   ],
   wires: ["cable_designation", "construction", "insulated_conductor_dia_in", "patchcord_code"],
-  contacts: ["accepted_insulation_dia_min_in", "accepted_insulation_dia_max_in"],
+  contacts: ["accepted_insulation_dia_min_in", "accepted_insulation_dia_max_in", "contact_code"],
   labels: [
     "label_style", "material", "fit_diameter_min_in", "fit_diameter_max_in", "printable_width_in",
     "printable_height_in", "max_characters_per_line", "max_lines", "print_profile", "text_allowance_notes"
@@ -31,6 +31,7 @@ export async function assertCatalogSchemaReady(pool: Pick<Pool, "query">): Promi
   );
   if (missing.length) {
     const migrations = new Set(missing.map(column =>
+      column === "contacts.contact_code" ? "035_contact_code.sql" :
       column === "wires.patchcord_code" ? "034_wire_patchcord_code.sql" : "032_catalog_sections.sql"
     ));
     throw new Error(

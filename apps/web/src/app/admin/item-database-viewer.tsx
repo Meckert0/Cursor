@@ -204,10 +204,11 @@ function getDefaultColumnSize(category: Category, field: PartFieldMeta): number 
       return 150;
     case "description":
       return 220;
+    case "contactCode":
     case "patchcordCode":
       return 160;
     case "awg":
-      return category === "wire" ? 220 : 100;
+      return category === "wire" || category === "contact" ? 220 : 100;
     case "color":
       return 120;
     case "isActive":
@@ -977,7 +978,7 @@ function EditItemModal({
                     <input
                       id={inputId}
                       name={field.name}
-                      readOnly={field.id === "patchcordCode"}
+                      readOnly={field.id === "patchcordCode" || field.id === "contactCode"}
                       type={field.type} step={field.type === "number" ? "any" : undefined}
                       defaultValue={field.defaultValue}
                       required={field.required}

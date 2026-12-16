@@ -134,6 +134,7 @@ export interface ModuleAttributes {
 }
 
 export interface ContactAttributes {
+  contactCode?: string;
   genre?: string;
   gender?: string;
   awg?: string;

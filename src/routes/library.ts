@@ -72,6 +72,7 @@ const moduleAttributesSchema = z.object({
 
 const contactAttributesSchema = z
   .object({
+    contactCode: z.string().regex(/^[0-9]{3}$/).optional(),
     genre: z.string().optional(),
     gender: z.string().optional(),
     awg: z.string().optional(),

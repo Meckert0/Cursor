@@ -125,6 +125,7 @@ export const PART_FIELDS_BY_CATEGORY: Record<LibraryItemCategory, PartFieldMeta[
   ],
   contact: [
     ...IDENTITY_CORE,
+    attr("contactCode", "Contact code", "text", { showOnAddForm: false, showInSearch: false }),
     attr("genre", "Genre", "text"),
     attr("gender", "Gender", "text"),
     attr("awg", "AWG", "text"),
@@ -291,7 +292,7 @@ export function collectAttributesFromFormData(
 ): Record<string, unknown> {
   const attributes: Record<string, unknown> = {};
   for (const field of getPartFieldsForCategory(category)) {
-    if (field.isIdentity || field.key === "patchcordCode") {
+    if (field.isIdentity || field.key === "patchcordCode" || field.key === "contactCode") {
       continue;
     }
     const raw = formData.get(`attr:${field.key}`) ?? formData.get(field.key);

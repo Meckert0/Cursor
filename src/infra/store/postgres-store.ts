@@ -239,6 +239,7 @@ type ModuleContactPositionRow = {
 };
 
 type ContactExtRow = {
+  contact_code: string | null;
   part_id: string;
   genre: string | null;
   gender: string | null;
@@ -736,6 +737,7 @@ function mapContactAttributes(row: ContactExtRow | undefined): ContactAttributes
     genre: optionalString(row.genre),
     gender: optionalString(row.gender),
     awg: optionalString(row.awg),
+    contactCode: optionalString(row.contact_code),
     plating: optionalString(row.plating),
     termType: optionalString(row.term_type),
     ssCompatible: optionalBoolean(row.ss_compatible),
@@ -1207,11 +1209,11 @@ export class PostgresStore implements Store {
           `INSERT INTO contacts (
              part_id, genre, gender, awg, plating, term_type, ss_compatible, length_added,
              accepted_awg_min, accepted_awg_max, accepted_families_json, contact_size, stud_size, tih,
-             accepted_gauges_json, wire_interface
+             accepted_gauges_json, wire_interface, contact_code
            ) VALUES (
              $1, $2, $3, $4, $5, $6, $7, $8,
              $9, $10, $11::jsonb, $12, $13, $14,
-             $15::jsonb, $16
+             $15::jsonb, $16, $17
            )
            ON CONFLICT (part_id) DO UPDATE SET
              genre = EXCLUDED.genre,
@@ -1228,7 +1230,8 @@ export class PostgresStore implements Store {
              stud_size = EXCLUDED.stud_size,
              tih = EXCLUDED.tih,
              accepted_gauges_json = EXCLUDED.accepted_gauges_json,
-             wire_interface = EXCLUDED.wire_interface`,
+             wire_interface = EXCLUDED.wire_interface,
+             contact_code = COALESCE(EXCLUDED.contact_code, contacts.contact_code)`,
           [
             partId,
             attrs.genre ?? null,
@@ -1245,7 +1248,8 @@ export class PostgresStore implements Store {
             attrs.studSize ?? null,
             attrs.tih ?? null,
             JSON.stringify(attrs.acceptedGauges ?? []),
-            attrs.wireInterface ?? null
+            attrs.wireInterface ?? null,
+            attrs.contactCode ?? null
           ]
         );
         await client.query(

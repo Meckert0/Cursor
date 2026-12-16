@@ -40,6 +40,15 @@ describe("part fields", () => {
     );
   });
 
+  it("displays three-digit contact codes as read-only item data", () => {
+    const field = getPartFieldsForCategory("contact").find(field => field.key === "contactCode")!;
+    expect(field).toMatchObject({ label: "Contact code", isVisibleInViewer: true, showOnAddForm: false });
+    expect(readPartFieldRawValue({ category: "contact", attributes: { contactCode: "007" } }, field)).toBe("007");
+    const data = new FormData();
+    data.set("attr:contactCode", "123");
+    expect(collectAttributesFromFormData(data, "contact")).not.toHaveProperty("contactCode");
+  });
+
   it("places wire awg/color on attributes with search flags", () => {
     const fields = getPartFieldsForCategory("wire");
     const awg = fields.find((field) => field.key === "awg");

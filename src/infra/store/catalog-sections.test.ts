@@ -33,7 +33,7 @@ async function postgres(beforeCatalogMigration = false) {
 const fixtures: PartIngestItem[] = [
   makePart({ id: "frame", category: "frame", family: "Test", partNumber: "F-1", description: "Frame", attributes: { slotIds: ["A", "B"] } }),
   makePart({ id: "module", category: "module", family: "Test", partNumber: "M-1", description: "Module", attributes: { pinIds: ["1", "2"] } }),
-  makePart({ id: "contact", category: "contact", family: "Test", partNumber: "C-1", description: "Contact", attributes: { acceptedFamilies: [], acceptedGauges: ["20", "24"] } }),
+  makePart({ id: "contact", category: "contact", family: "Test", partNumber: "C-1", description: "Contact", attributes: { contactCode: "007", acceptedFamilies: [], acceptedGauges: ["20", "24"] } }),
   makePart({ id: "wire", category: "wire", family: "Coax", partNumber: "W-1", description: "Coax", attributes: { cableDesignation: "RG-316", construction: "coax", color: "white", overallDia: 0.103 } }),
   makePart({ id: "label", category: "label", family: "Test", partNumber: "00123", description: "Label", attributes: { diaIn: 0.25, fitDiameterMinIn: 0.04, fitDiameterMaxIn: 0.12, maxCharactersPerLine: 18, maxLines: 2, printableWidthIn: 0.75, printableHeightIn: 0.2, printProfile: "Mono 8 pt" } })
 ];
@@ -149,6 +149,12 @@ for (const backend of ["memory", "sqlite", "postgres"] as const) {
       assert.equal((await store.getUiCopySettings()).pageHeaders.canvas.description, "Shared canvas instructions");
       const result = await store.ingestLibraryComponents({ requestedByUserId: "test", dryRun: false, items: fixtures });
       assert.equal(result.summary.committed, fixtures.length);
+      const contact = await store.updateLibraryComponent({ componentId: "contact", attributes: { gender: "ITA" }, editedByUserId: "test" });
+      assert.ok(contact?.category === "contact");
+      assert.equal(contact.attributes.contactCode, "007");
+      if (pg) {
+        await assert.rejects(pg.db.exec("UPDATE contacts SET contact_code = '7' WHERE part_id = 'contact'"), /check constraint/i);
+      }
       const group = await store.upsertPartRelationship({ parentPartId: "frame", relationshipType: "MODULE_ALLOWED", compatibleParts: "M-1", parentPositions: ["A"], status: "allowed", source: "manufacturer-drawing" });
       assert.deepEqual(group.targetPartIds, ["module"]);
       assert.equal(group.isExhaustive, true);
@@ -267,6 +273,8 @@ test("migration preserves legacy sources, unresolved targets, scoped rules and n
     await db.exec(await readFile(new URL("032_catalog_sections.sql", migrationDirectory), "utf8"));
     await assert.rejects(assertCatalogSchemaReady(pool), /CATALOG_SCHEMA_NOT_READY: Apply 034_wire_patchcord_code.sql/);
     await db.exec(await readFile(new URL("034_wire_patchcord_code.sql", migrationDirectory), "utf8"));
+    await assert.rejects(assertCatalogSchemaReady(pool), /CATALOG_SCHEMA_NOT_READY: Apply 035_contact_code.sql/);
+    await db.exec(await readFile(new URL("035_contact_code.sql", migrationDirectory), "utf8"));
     await assert.doesNotReject(assertCatalogSchemaReady(pool));
     const groups = await store.listPartRelationships();
     assert.equal(groups.length, 4, "Derived VPC aggregate is not duplicated as unscoped evidence");

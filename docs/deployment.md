@@ -97,14 +97,14 @@ Set the **same keys** on Test and Production with different values.
 
 Migrations are **manual**. They must not run when a Vercel function starts.
 
-The API's root `vercel.json` runs `npm run build:vercel`, which checks the target database's required catalog tables and columns before building. If either `032_catalog_sections.sql` or `034_wire_patchcord_code.sql` is missing, the deployment fails with `CATALOG_SCHEMA_NOT_READY` and keeps the previous API deployment active. This check is read-only. Run `npm run check:db-schema` to check the configured database separately.
+The API's root `vercel.json` runs `npm run build:vercel`, which checks the target database's required catalog tables and columns before building. If any of `032_catalog_sections.sql`, `034_wire_patchcord_code.sql` or `035_contact_code.sql` is missing, the deployment fails with `CATALOG_SCHEMA_NOT_READY` and keeps the previous API deployment active. This check is read-only. Run `npm run check:db-schema` to check the configured database separately.
 
 1. Apply to Test: `DATABASE_URL=<test> npm run migrate`
 2. Deploy and verify Test
 3. Apply to Production: `DATABASE_URL=<prod> npm run migrate`
 4. Promote the same commit to Production (`test` → `main`)
 
-Test the schema change on a database branch or copy and keep a backup before applying it to the live database. Migration 032 supplies compatibility and media tables. Migration 034 adds the three-digit code to wire records and fills it from unambiguous reviewed catalog aliases. Apply and record the missing migrations without replaying older ones against an existing catalog.
+Test the schema change on a database branch or copy and keep a backup before applying it to the live database. Migration 032 supplies compatibility and media tables. Migration 034 adds the three-digit code to wire records and fills it from unambiguous reviewed catalog aliases. Migration 035 adds the contact code column. The [contact reconciliation](../db/catalog-reconciliations/2026-12-16-contacts.sql) applies separately to the existing VPC catalog after migration 035. Apply and record the missing migrations without replaying older ones against an existing catalog.
 
 ## Maintenance
 

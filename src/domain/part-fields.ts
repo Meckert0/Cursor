@@ -124,6 +124,7 @@ export const PART_FIELDS_BY_CATEGORY: Record<LibraryCategory, PartFieldMeta[]> =
   ],
   contact: [
     ...IDENTITY_CORE,
+    attr("contactCode", "Contact code", "text", { showOnAddForm: false, showInSearch: false }),
     attr("genre", "Genre", "text"),
     attr("gender", "Gender", "text"),
     attr("awg", "AWG", "text"),

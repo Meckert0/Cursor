@@ -23,6 +23,10 @@ export function normalizeWireAttributes(attributes: WireAttributes): WireAttribu
 
 export function validateCatalogAttributes(category: LibraryCategory, attributes: CategoryAttributesMap[LibraryCategory]): void {
   const values = attributes as unknown as Record<string, unknown>;
+  if (category === "contact" && values.contactCode !== undefined &&
+      (typeof values.contactCode !== "string" || !/^[0-9]{3}$/.test(values.contactCode))) {
+    throw new CatalogError("INVALID_CONTACT_CODE: Supply exactly three digits as text.");
+  }
   if (category === "wire") {
     const wire = normalizeWireAttributes(attributes as WireAttributes);
     if (wire.patchcordCode !== undefined && (typeof wire.patchcordCode !== "string" || !/^[0-9]{3}$/.test(wire.patchcordCode))) {

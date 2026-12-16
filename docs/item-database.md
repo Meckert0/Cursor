@@ -209,9 +209,10 @@ Indexes:
 | Column | Type | Nullable | Default | Notes |
 | --- | --- | --- | --- | --- |
 | `part_id` | TEXT | no | — | PK, FK → `parts.id`, ON DELETE CASCADE. |
+| `contact_code` | TEXT | yes | — | Unique three-digit identifier stored as text. Maps to `contactCode` in the Item Database. |
 | `genre` | TEXT | yes | — | Free-text classification. |
-| `gender` | TEXT | yes | — | Pin/socket. |
-| `awg` | TEXT | yes | — | Nominal wire gauge designation. |
+| `gender` | TEXT | yes | — | The reviewed contact list uses ITA and RECEIVER. |
+| `awg` | TEXT | yes | — | Gauge list or cable designations as displayed on the item. |
 | `plating` | TEXT | yes | — | e.g. gold, tin. |
 | `term_type` | TEXT | yes | — | Termination type (crimp, solder, ...). |
 | `ss_compatible` | BOOLEAN | yes | — | Stamped & formed / size-specific compatibility flag. |
@@ -224,6 +225,8 @@ Indexes:
 | `accepted_families_json` | JSONB | no | `'[]'` | String array of accepted wire families (maps to `acceptedFamilies`). Used by attribute-based compatibility validation. |
 | `accepted_gauges_json` | JSONB | no | `'[]'` | String list of gauges/media (`22`, `RG316`, `FLEX405`). Not always numeric AWG. |
 | `wire_interface` | TEXT | yes | — | Optional interface note from wire/cable compatibility. |
+
+Migration [035](../db/migrations/035_contact_code.sql) adds the code column. The [reviewed contact list](../db/catalog-reconciliations/2026-12-16-contacts.sql) updates the existing VPC catalog in one transaction. It pairs the 58 codes with `contact_3digit` aliases, removes the three retired Mini Coax items and separates the 20, 22 and 24 AWG CMA variants from their 16 and 18 AWG base contacts. Each variant retains its base contact's allowed module positions.
 
 ### `wires` (category `wire`)
 
@@ -474,7 +477,7 @@ All under `/v1/library` (`src/routes/library.ts`):
 
 | Concern | Location |
 | --- | --- |
-| Schema (Postgres) | `db/migrations/027_parts_model.sql`, `db/migrations/028_parts_model_cpq_readiness.sql`, `db/migrations/029_vpc_catalog_readiness.sql`, `db/migrations/032_catalog_sections.sql`, `db/migrations/034_wire_patchcord_code.sql` |
+| Schema (Postgres) | `db/migrations/027_parts_model.sql`, `db/migrations/028_parts_model_cpq_readiness.sql`, `db/migrations/029_vpc_catalog_readiness.sql`, `db/migrations/032_catalog_sections.sql`, `db/migrations/034_wire_patchcord_code.sql`, `db/migrations/035_contact_code.sql` |
 | Migration runner | `scripts/migrate.ts` (`npm run migrate`) |
 | Domain types & lifecycle | `src/domain/library.ts` |
 | Per-category field metadata | `src/domain/part-fields.ts`, `apps/web/src/lib/part-fields.ts` |

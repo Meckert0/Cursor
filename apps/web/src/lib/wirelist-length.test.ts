@@ -1,7 +1,13 @@
 import { describe, expect, it } from "vitest";
 import type { RevisionDto } from "./api";
-import { buildWireLengthCalculator, refreshCanvasWireLengths, verifyWireLength } from "./wirelist-length";
-import { snapshotToWirelistRows, wirelistRowsToSnapshot } from "./wirelist-utils";
+import { buildSnapshotFromCanvas } from "./cable-canvas-utils";
+import { buildWireLengthCalculator, verifyWireLength } from "./wirelist-length";
+import {
+  parseImportedWirelistRows,
+  snapshotToWirelistRows,
+  wirelistRowsToSnapshot,
+  wirelistRowsToTemplateRecords
+} from "./wirelist-utils";
 
 const run = {
   id: "run", pathType: "wire", wirelistManaged: true,
@@ -15,7 +21,10 @@ function harness(): RevisionDto["snapshot"] {
   return {
     connectors: [
       { id: "a", reference: "J1", libraryComponentId: "frame", pins: [],
-        slots: [{ slotId: "A", reference: "J1A", pins: [], partNumber: "M" }] },
+        slots: [
+          { slotId: "A", reference: "J1A", pins: [], partNumber: "M" },
+          { slotId: "B", reference: "J1B", pins: [] }
+        ] },
       { id: "b", reference: "J2", partNumber: "b", pins: [] }
     ],
     junctions: [{ id: "splice", location: { x: 0, y: 0 } }],
@@ -69,23 +78,33 @@ describe("canvas wire lengths in inches", () => {
     expect(calculate({ ...run, fromLocation: "" }).inches).toBeUndefined();
     snapshot.paths[4] = { ...run, fromLocation: undefined, toLocation: undefined };
     const saved = wirelistRowsToSnapshot(snapshot, snapshotToWirelistRows(snapshot));
-    const next = refreshCanvasWireLengths(saved, [frame]);
-    expect(next.paths[4]).toMatchObject({ length: 22.3, fromConnectorId: "a", toConnectorId: "b" });
+    expect(saved.paths[4]).toMatchObject({ fromConnectorId: "a", toConnectorId: "b" });
+    expect(buildWireLengthCalculator(saved, [frame])(saved.paths[4]).inches).toBe(22.3);
+    expect(saved.paths[4].length).toBeUndefined();
   });
 
-  it("refreshes only calculated lengths on a canvas save, including after a wirelist round trip", () => {
-    const catalog = [frame, other];
-    const saved = refreshCanvasWireLengths(harness(), catalog);
-    expect(saved.paths[4]).toMatchObject({ length: 22.3, lengthFromCanvas: true });
-    const next = wirelistRowsToSnapshot(saved, snapshotToWirelistRows(saved), catalog);
-    next.paths[0].length = 6;
-    const changed = refreshCanvasWireLengths(next, catalog);
-    expect(changed.paths[4].length).toBe(23.2);
-    expect(changed.paths[3].length).toBe(1);
-    expect(changed.paths[0].length).toBe(6);
-    changed.paths = changed.paths.slice(3);
-    const disconnected = refreshCanvasWireLengths(changed, catalog);
-    expect(disconnected.paths[1].length).toBeUndefined();
-    expect(disconnected.paths[0].length).toBe(1);
+  it("round-trips entered and blank spreadsheet lengths without substituting the canvas length", () => {
+    const snapshot = harness();
+    const records = wirelistRowsToTemplateRecords(snapshotToWirelistRows(snapshot));
+    const rows = parseImportedWirelistRows({ records, existingRows: [], wireCatalog: [] });
+    const saved = wirelistRowsToSnapshot(snapshot, rows);
+    const exported = wirelistRowsToTemplateRecords(snapshotToWirelistRows(saved));
+    expect(exported.map(record => record["Length (in)"])).toEqual(["1", ""]);
+  });
+
+  it("keeps entered, previously calculated and blank lengths through rerouting and disconnection", () => {
+    const snapshot = harness();
+    snapshot.paths.push({ ...run, id: "previous", length: 22.3, lengthFromCanvas: true });
+    for (const paths of [[{ ...snapshot.paths[2], length: 25 }], []]) {
+      const edited = buildSnapshotFromCanvas(snapshot, {
+        connectors: snapshot.connectors, junctions: [], paths, positions: {}
+      });
+      const rows = snapshotToWirelistRows(edited);
+      const calculate = buildWireLengthCalculator(edited, [frame]);
+      expect(calculate(rows[2]).inches).toBe(paths.length ? 35 : undefined);
+      expect(rows.map(row => row.length)).toEqual(["1", "", "22.3"]);
+      const saved = wirelistRowsToSnapshot(edited, rows);
+      expect(snapshotToWirelistRows(saved).map(row => row.length)).toEqual(["1", "", "22.3"]);
+    }
   });
 });

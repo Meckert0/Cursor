@@ -502,7 +502,6 @@ export function CableCanvas({
     revisionId,
     baselineSnapshot: snapshot,
     baselineSnapshotHash: snapshotHash,
-    connectorCatalog: connectorCatalogState,
     connectors,
     junctions,
     paths: pathsState,

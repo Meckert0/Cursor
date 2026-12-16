@@ -1,8 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { refreshCanvasWireLengths } from "./wirelist-length";
-import type { LibraryComponentDto, RevisionDto } from "./api";
+import type { RevisionDto } from "./api";
 import { isSnapshotConflictError } from "./api";
 import {
   buildSnapshotFromCanvas,
@@ -31,7 +30,6 @@ type UseCanvasPersistenceInput = {
   revisionId: string;
   baselineSnapshot: RevisionDto["snapshot"];
   baselineSnapshotHash: string;
-  connectorCatalog: LibraryComponentDto[];
   connectors: RevisionDto["snapshot"]["connectors"];
   junctions: NonNullable<RevisionDto["snapshot"]["junctions"]>;
   paths: RevisionDto["snapshot"]["paths"];
@@ -46,7 +44,6 @@ export function useCanvasPersistence({
   revisionId,
   baselineSnapshot,
   baselineSnapshotHash,
-  connectorCatalog,
   connectors,
   junctions,
   paths,
@@ -140,7 +137,7 @@ export function useCanvasPersistence({
           positions
         });
         const result = await saveAction({
-          snapshot: refreshCanvasWireLengths(nextSnapshot, connectorCatalog),
+          snapshot: nextSnapshot,
           expectedSnapshotHash: baselineHash
         });
         if (result.conflict) {
@@ -189,7 +186,6 @@ export function useCanvasPersistence({
     baselineHash,
     cableLabels,
     conflict,
-    connectorCatalog,
     connectors,
     dirty,
     junctions,

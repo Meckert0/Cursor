@@ -262,7 +262,7 @@ export function WirelistGrid({
 }) {
   const [baselineSnapshot, setBaselineSnapshot] = useState(initialSnapshot);
   const [baselineHash, setBaselineHash] = useState(initialSnapshotHash);
-  const [inputRows, setRows] = useState<WirelistRow[]>(() => normalizeRows(snapshotToWirelistRows(initialSnapshot)));
+  const [rows, setRows] = useState<WirelistRow[]>(() => normalizeRows(snapshotToWirelistRows(initialSnapshot)));
   const [selectedRowIds, setSelectedRowIds] = useState<string[]>([]);
   const [history, setHistory] = useState<WirelistRow[][]>([]);
   const [redoHistory, setRedoHistory] = useState<WirelistRow[][]>([]);
@@ -275,7 +275,6 @@ export function WirelistGrid({
   const [verifierEnabled, setVerifierEnabled] = useState(false);
   const [columnsCountedOpen, setColumnsCountedOpen] = useState(false);
   const [draftCanvas, setDraftCanvas] = useState<ReturnType<typeof readCanvasDraftSnapshot> | null>(null);
-  const [clearedLengthId, setClearedLengthId] = useState<string | null>(null);
   const [resizingColumnId, setResizingColumnId] = useState<string | null>(null);
   const retryTimeoutRef = useRef<number | null>(null);
   const saveGenerationRef = useRef(0);
@@ -303,14 +302,9 @@ export function WirelistGrid({
   );
   const nodeIds = useMemo(() => buildWirelistNodeIds(effectiveSnapshot), [effectiveSnapshot]);
   const calculateLength = useMemo(
-    () => buildWireLengthCalculator(baselineSnapshot, connectorCatalog, draftCanvas ?? baselineSnapshot),
-    [baselineSnapshot, connectorCatalog, draftCanvas]
+    () => verifierEnabled ? buildWireLengthCalculator(baselineSnapshot, connectorCatalog, draftCanvas ?? baselineSnapshot) : null,
+    [verifierEnabled, baselineSnapshot, connectorCatalog, draftCanvas]
   );
-  const estimates = useMemo(() => inputRows.map(calculateLength), [calculateLength, inputRows]);
-  const rows = useMemo(() => inputRows.map((row, index) => {
-    if (row.length.trim() && !row.lengthFromCanvas) return row;
-    return { ...row, lengthFromCanvas: true, length: String(estimates[index].inches ?? "") };
-  }), [inputRows, estimates]);
   const columnsCounted = useMemo(
     () => (columnsCountedOpen ? buildColumnsCounted(rows) : null),
     [columnsCountedOpen, rows]
@@ -480,9 +474,6 @@ export function WirelistGrid({
   }
 
   function setRowCellValue(row: WirelistRow, key: keyof WirelistRow, value: string): WirelistRow {
-    if (key === "length") {
-      return { ...row, length: value, lengthFromCanvas: !value.trim() };
-    }
     if (key === "wirePartNumber") {
       const resolvedWireComponentId = wireOptionByPartNumber.get(value.trim().toLowerCase()) ?? "";
       return {
@@ -821,7 +812,9 @@ export function WirelistGrid({
               const isDraftRow = rowIndex === rows.length;
               const isSelected = selectedRowIds.includes(row.id);
               const shouldVerify = verifierEnabled && !isDraftRow;
-              const lengthCheck = shouldVerify ? verifyWireLength(row.length, estimates[rowIndex]) : undefined;
+              const lengthCheck = shouldVerify && calculateLength
+                ? verifyWireLength(row.length, calculateLength(row))
+                : undefined;
               const diameterError = shouldVerify ? wirelistDiameterError(row, wireOptions) : undefined;
               const fromCheck = shouldVerify
                 ? verifyWirelistLocation(row.fromLocation, connectorPositions)
@@ -948,17 +941,13 @@ export function WirelistGrid({
                 </td>
                 <td className={verifierCellClass(lengthCheck?.state ?? "empty")} title={lengthCheck?.message ?? undefined}>
                   <input
-                    value={clearedLengthId === row.id && row.lengthFromCanvas ? "" : row.length}
+                    value={row.length}
                     aria-label={`Length (in) for run ${row.runNumber}`}
                     aria-invalid={lengthCheck?.state === "invalid" ? true : undefined}
                     title={lengthCheck?.message ?? undefined}
                     data-row-index={rowIndex}
                     data-cell-key="length"
-                    onChange={(event) => {
-                      setClearedLengthId(event.target.value === "" ? row.id : null);
-                      updateCell(rowIndex, "length", event.target.value);
-                    }}
-                    onBlur={() => setClearedLengthId(null)}
+                    onChange={(event) => updateCell(rowIndex, "length", event.target.value)}
                     onKeyDown={(event) => handleCellKeyDown(rowIndex, "length", event)}
                     onPaste={(event) => {
                       event.preventDefault();

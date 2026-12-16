@@ -30,7 +30,6 @@ export type WirelistRow = {
   wireAwg: string;
   wirePartNumber: string;
   length: string;
-  lengthFromCanvas?: boolean;
   wireColor: string;
   wireGroup: string;
   toLocation: string;
@@ -356,7 +355,6 @@ export function snapshotToWirelistRows(snapshot: RevisionDto["snapshot"]): Wirel
     fromSignalDescription: path.fromSignalDescription ?? "",
     wireAwg: path.wireAwg ?? "",
     wirePartNumber: path.wirePartNumber ?? "",
-    lengthFromCanvas: path.lengthFromCanvas,
     length: typeof path.length === "number" ? String(path.length) : "",
     wireColor: path.wireColor ?? "",
     wireGroup: path.wireGroup ?? "",
@@ -475,7 +473,6 @@ export function wirelistRowsToSnapshot(
       pathType: "wire",
       wirelistManaged: true,
       length: hasNumericLength ? parsedLength : undefined,
-      lengthFromCanvas: row.lengthFromCanvas || undefined,
       sleeving: row.sleeving !== "none" ? row.sleeving : (replacedPath?.sleeving ?? row.sleeving),
       wireComponentId: row.wireComponentId || undefined,
       fromContact: fromContact || undefined,

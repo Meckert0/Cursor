@@ -105,7 +105,7 @@ describe("WirelistGrid verifier", () => {
     }
   });
 
-  it("calculates lengths without the verifier, checks overrides on hover and restores automatic length on clear", async () => {
+  it("checks lengths on hover without filling or clearing the cell on edits, blur or autosave", async () => {
     vi.useFakeTimers();
     const data = snapshot();
     data.connectors.push({ id: "c2", reference: "J2", pins: [{ id: "1", number: "1" }] });
@@ -133,11 +133,15 @@ describe("WirelistGrid verifier", () => {
     const toggle = screen.getByRole("switch");
     expect(length).toHaveValue("");
     fireEvent.change(to, { target: { value: "J2 - 1" } });
-    expect(length).toHaveValue("18");
+    expect(length).toHaveValue("");
     expect(cell).not.toHaveAttribute("title");
     fireEvent.click(toggle);
-    expect(cell).toHaveClass(styles.cellValid);
+    expect(length).toHaveValue("");
+    expect(cell).toHaveClass(styles.cellInvalid);
+    expect(length).toHaveAccessibleDescription(/Expected 18 in/);
     expect(draft.closest("td")).not.toHaveAttribute("title");
+    fireEvent.change(length, { target: { value: "18" } });
+    expect(cell).toHaveClass(styles.cellValid);
     fireEvent.change(length, { target: { value: "20" } });
     expect(cell).toHaveClass(styles.cellInvalid);
     expect(length).toHaveAccessibleDescription(/Expected 18 in .*12 in on the canvas .*6 in for J1 i1 ITA/);
@@ -153,10 +157,11 @@ describe("WirelistGrid verifier", () => {
     fireEvent.change(length, { target: { value: "" } });
     expect(length).toHaveValue("");
     fireEvent.blur(length);
-    expect(length).toHaveValue("18");
-    expect(cell).toHaveClass(styles.cellValid);
+    expect(length).toHaveValue("");
+    expect(cell).toHaveClass(styles.cellInvalid);
     await act(() => vi.advanceTimersByTimeAsync(1000));
-    expect(save.mock.calls[1][0].snapshot.paths[1]).toMatchObject({ length: 18, lengthFromCanvas: true });
+    expect(save.mock.calls[1][0].snapshot.paths[1].length).toBeUndefined();
+    expect(length).toHaveValue("");
     fireEvent.paste(length, { clipboardData: { getData: () => "14" } });
     expect(length).toHaveValue("14");
     expect(cell).toHaveClass(styles.cellInvalid);
@@ -164,6 +169,33 @@ describe("WirelistGrid verifier", () => {
     expect(cell).not.toHaveClass(styles.cellInvalid);
     expect(cell).not.toHaveAttribute("title");
     expect(length).toHaveValue("14");
+  });
+
+  it("preserves a previously calculated length even when its route is missing", async () => {
+    vi.useFakeTimers();
+    const data = snapshot();
+    data.paths[0] = { ...data.paths[0], length: 19, lengthFromCanvas: true };
+    const save = vi.fn(async ({ snapshot }: { snapshot: RevisionDto["snapshot"] }) => ({ ok: true, snapshot }));
+    render(
+      <WirelistGrid
+        revisionId="rev-saved-length"
+        initialSnapshot={data}
+        initialSnapshotHash="hash"
+        wireCatalog={[]}
+        connectorCatalog={[]}
+        importWirelistAction={async () => ({ ok: false })}
+        exportWirelistAction={async () => ({ ok: false })}
+        saveWirelistAction={save}
+      />
+    );
+    const length = screen.getByLabelText("Length (in) for run 1");
+    expect(length).toHaveValue("19");
+    fireEvent.click(screen.getByRole("switch"));
+    expect(length.closest("td")).toHaveClass(styles.cellPartial);
+    fireEvent.change(document.querySelector('[data-cell-key="notes"]')!, { target: { value: "Updated" } });
+    await act(() => vi.advanceTimersByTimeAsync(1000));
+    expect(length).toHaveValue("19");
+    expect(save.mock.calls[0][0].snapshot.paths[0].length).toBe(19);
   });
 
   it("keeps typed locations and only flags them when the verifier is on", () => {

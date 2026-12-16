@@ -97,20 +97,3 @@ export function verifyWireLength(length: string, estimate: LengthEstimate): Wire
   const matches = length.trim() !== "" && Number(length) === estimate.inches;
   return { state: matches ? "valid" : "invalid", message: estimate.message };
 }
-
-// Refresh saved lengths for downstream consumers (BOM and exports) without
-// overwriting entered values, including numeric lengths from older revisions.
-export function refreshCanvasWireLengths(snapshot: Snapshot, catalog: CatalogPart[]): Snapshot {
-  const calculate = buildWireLengthCalculator(snapshot, catalog);
-  const { wireRunPaths } = partitionSnapshotPaths(snapshot.paths, snapshot.pinMappings);
-  const runs = new Set(wireRunPaths);
-  return {
-    ...snapshot,
-    paths: snapshot.paths.map(path => {
-      if (!runs.has(path) || (path.length !== undefined && !path.lengthFromCanvas)) return path;
-      const length = calculate(path).inches;
-      if (length === path.length) return path;
-      return { ...path, length, lengthFromCanvas: true };
-    })
-  };
-}

@@ -48,6 +48,12 @@ Databases where that migration has already run remain supported. Catalog sync
 failures are logged without preventing API startup or login, and a failed API
 initialization is retried on the next request.
 
+For a wirelist patchcord such as `7-101022202-024`, the middle three digits
+(`022`) identify wire `038037` through its catalog `patchcordCode`. The canvas
+and Details use that wire's overall diameter on every section it crosses.
+The contacts and length do not affect diameter. The full patchcord part number
+stays on the wirelist.
+
 The Details cable section rows size expandable sleeving and wire braid from the
 calculated wire bundle diameter. A section with braid under sleeving uses the
 section length of each material. Totals below the rows group lengths by part

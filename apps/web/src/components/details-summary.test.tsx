@@ -274,8 +274,11 @@ describe("DetailsSummary", () => {
     expect(screen.getAllByText("Socket crimp")).toHaveLength(1);
   });
 
-  it("fills each cable section bundle diameter from the wirelist and sizes the sleeving", () => {
-    const wirePart = (id: string, partNumber: string, overallDia: number): LibraryComponentDto => ({
+  it.each([
+    { kind: "bulk wire", run: { wireComponentId: "w-22b" } },
+    { kind: "patchcord", run: { wirePartNumber: "7-101020202-018" } }
+  ])("sizes the bundle and sleeving on each section with a $kind run", ({ run }) => {
+    const wirePart = (id: string, partNumber: string, overallDia: number, patchcordCode?: string): LibraryComponentDto => ({
       id,
       category: "wire",
       family: "M22759",
@@ -289,7 +292,7 @@ describe("DetailsSummary", () => {
       lastEditedByUserId: "u1",
       lastEditedAt: "2026-01-01T00:00:00.000Z",
       updatedAt: "2026-01-01T00:00:00.000Z",
-      attributes: { awg: "22", color: "white", overallDia }
+      attributes: { awg: "22", color: "white", overallDia, patchcordCode }
     });
     const sleeve = (id: string, partNumber: string, minDia: number, maxDia: number): LibraryComponentDto => ({
       id,
@@ -358,7 +361,7 @@ describe("DetailsSummary", () => {
           toConnectorId: "c3",
           pathType: "wire",
           wirelistManaged: true,
-          wireComponentId: "w-22b",
+          ...run,
           fromLocation: "J1 - 1",
           toLocation: "J3 - 1"
         }
@@ -375,7 +378,10 @@ describe("DetailsSummary", () => {
       <DetailsSummary
         revisionId="rev-bundle"
         snapshot={snapshot}
-        wireCatalog={[wirePart("w-22", "M22759/16-22", 0.062), wirePart("w-22b", "M22759/16-22-BLU", 0.062)]}
+        wireCatalog={[
+          wirePart("w-22", "M22759/16-22", 0.062),
+          wirePart("w-22b", "021311", 0.062, "020")
+        ]}
         sleeveCatalog={[sleeve("slv-s", "SLV-S", 0.06, 0.09), sleeve("slv-l", "SLV-L", 0.09, 0.2)]}
       />
     );

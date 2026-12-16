@@ -6,6 +6,7 @@ import { isCableSectionPath, isWireRunPath, pinMappedPathIds } from "./path-role
 import {
   calculateHarnessShrinkTubing,
   computeCableSectionBundleDiameters,
+  lookupWireOverallDiameterIn,
   selectSleeveTubeBraidForBundleDiameter
 } from "./tubing-rules.js";
 import type { DesignSnapshot, Revision } from "./types.js";
@@ -483,6 +484,7 @@ function computeSectionBundleDiameters(snapshot: DesignSnapshot, lookup: Library
     ...snapshot.connectors.map((connector) => connector.id),
     ...(snapshot.junctions ?? []).map((junction) => junction.id)
   ]);
+  const wires = lookup.listByCategory?.("wire") ?? [];
   const diametersBySection = new Map<string, Array<number | null>>(cablePaths.map((path) => [path.id, []]));
 
   for (const wire of wireRuns) {
@@ -492,13 +494,13 @@ function computeSectionBundleDiameters(snapshot: DesignSnapshot, lookup: Library
     if (!sectionIds) {
       continue;
     }
-    const wireComponent = resolveComponent(lookup, {
-      libraryComponentId: wire.wireComponentId,
-      partNumber: wire.wirePartNumber,
-      categories: "wire"
-    });
-    const rawDia = wireComponent && isWirePart(wireComponent) ? wireComponent.attributes.overallDia : undefined;
-    const diameter = typeof rawDia === "number" && Number.isFinite(rawDia) && rawDia > 0 ? rawDia : null;
+    const diameter = lookupWireOverallDiameterIn(wire, wires, (run) =>
+      resolveComponent(lookup, {
+        libraryComponentId: run.wireComponentId,
+        partNumber: run.wirePartNumber,
+        categories: "wire"
+      })
+    );
     for (const sectionId of sectionIds) {
       diametersBySection.get(sectionId)?.push(diameter);
     }

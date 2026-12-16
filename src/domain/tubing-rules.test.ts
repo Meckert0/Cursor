@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { buildWireDiameterCatalog } from "./wire-diameter-catalog.js";
 import { buildSleeveDiameterCatalog } from "./sleeve-diameter-catalog.js";
 import {
   BREAKOUT_JUNCTION_TUBING_LENGTH_IN,
@@ -253,6 +254,26 @@ test("calculateHarnessShrinkTubing emits zero tubing for unsleeved sections and 
   assert.equal(plan.bySection.size, 0);
   assert.equal(plan.junctions.length, 0);
   assert.equal(plan.totalLengthIn, 0);
+});
+
+test("all reviewed patchcord codes size the cable section even when the full part is absent from the BOM catalog", () => {
+  const wireCatalog = buildWireDiameterCatalog();
+  for (const { attributes } of wireCatalog) {
+    const wirePartNumber = `7-101${attributes.patchcordCode}202-024`;
+    const diameters = computeCableSectionBundleDiameters({
+      snapshot: {
+        connectors: [{ id: "c1", reference: "J1", pins: [] }, { id: "c2", reference: "J2", pins: [] }],
+        paths: [
+          { id: "section", fromConnectorId: "c1", toConnectorId: "c2", pathType: "cable", length: 24 },
+          { id: "run", fromConnectorId: "c1", toConnectorId: "c2", pathType: "wire", wirelistManaged: true, wirePartNumber }
+        ],
+        pinMappings: []
+      },
+      wireCatalog,
+      resolveWire: () => undefined
+    });
+    assert.equal(diameters.get("section"), 1.155 * attributes.overallDia!, wirePartNumber);
+  }
 });
 
 test("computeCableSectionBundleDiameters routes wire diameters across junctions and uses 0.001 in placeholder for empty sections", () => {

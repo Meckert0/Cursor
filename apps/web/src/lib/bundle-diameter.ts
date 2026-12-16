@@ -1,3 +1,4 @@
+import { lookupWireOverallDiameterIn } from "../../../../src/domain/tubing-rules";
 import type { RevisionDto } from "./api";
 import { bundleDiameterInches } from "./cable-canvas-utils";
 import { isCableSectionPath, isWireRunPath, pinMappedPathIds } from "./path-roles";
@@ -128,40 +129,7 @@ export function cableSectionIdsBetween(
   return pathIds;
 }
 
-export function readWireOverallDiameterIn(
-  component: { category?: string; attributes?: Record<string, unknown> | null } | undefined
-): number | null {
-  if (!component || component.category !== "wire") {
-    return null;
-  }
-  const raw = component.attributes?.overallDia;
-  const value = typeof raw === "number" ? raw : typeof raw === "string" && raw.trim() ? Number(raw) : Number.NaN;
-  if (!Number.isFinite(value) || value <= 0) {
-    return null;
-  }
-  return value;
-}
-
-export function lookupWireOverallDiameterIn(
-  wire: { wireComponentId?: string; wirePartNumber?: string },
-  catalog: Array<{ id: string; category: string; partNumber: string; attributes?: Record<string, unknown> | null }>
-): number | null {
-  const id = wire.wireComponentId?.trim();
-  if (id) {
-    const match = catalog.find((part) => part.id === id);
-    if (match) {
-      return readWireOverallDiameterIn(match);
-    }
-  }
-  const partNumber = wire.wirePartNumber?.trim().toLowerCase();
-  if (!partNumber) {
-    return null;
-  }
-  const match = catalog.find(
-    (part) => part.category === "wire" && part.partNumber.trim().toLowerCase() === partNumber
-  );
-  return readWireOverallDiameterIn(match);
-}
+export { lookupWireOverallDiameterIn, readWireOverallDiameterIn } from "../../../../src/domain/tubing-rules";
 
 function resolveEndpointNodeId(
   directId: string | undefined,

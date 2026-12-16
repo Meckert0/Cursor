@@ -69,6 +69,48 @@ describe("cable section bundle diameters", () => {
   const junctions = [{ id: "jx", location: { x: 10, y: 10 }, label: "JX" }];
   const cablePaths = [cable("p-trunk", "c1", "jx", 12), cable("p-j2", "jx", "c2", 6), cable("p-j3", "jx", "c3", 8)];
 
+  it("sizes a patchcord by the middle code on both its shared trunk and its own branch", () => {
+    const diameters = cableSectionBundleDiameters({
+      connectors,
+      junctions,
+      cablePaths,
+      wireRuns: [
+        wire({ id: "patch", fromConnectorId: "c1", toConnectorId: "c2", wirePartNumber: "7-101016202-024" }),
+        wire({ id: "bulk", fromConnectorId: "c1", toConnectorId: "c3", wireComponentId: "w-22" })
+      ],
+      wireCatalog: [
+        { ...wireCatalog[0], attributes: { overallDia: 0.05, patchcordCode: "101" } },
+        { ...wireCatalog[1], attributes: { overallDia: 0.08, patchcordCode: "016" } }
+      ]
+    });
+
+    expect(diameters.get("p-trunk")).toBeCloseTo(1.155 * Math.hypot(0.08, 0.05), 10);
+    expect(diameters.get("p-j2")).toBeCloseTo(1.155 * 0.08, 10);
+    expect(diameters.get("p-j3")).toBeCloseTo(1.155 * 0.05, 10);
+  });
+
+  it("uses the patchcord code even with wirelist annotations or an old imported component id", () => {
+    const catalog = [wireCatalog[0], { ...wireCatalog[1], attributes: { overallDia: 0.08, patchcordCode: "310" } }];
+    for (const wirePartNumber of ["7-101310202-024", " (7-000310001-048) ", "7-101310202-120 (HALF)"]) {
+      expect(lookupWireOverallDiameterIn({ wirePartNumber, wireComponentId: "w-22" }, catalog)).toBe(0.08);
+    }
+  });
+
+  it("leaves malformed patchcords and missing or ambiguous wire diameters unresolved", () => {
+    const catalog = [
+      { ...wireCatalog[0], attributes: { overallDia: 0.05, patchcordCode: "320" } },
+      { ...wireCatalog[1], attributes: { overallDia: 0.08, patchcordCode: "320" } },
+      { ...wireCatalog[2], attributes: { patchcordCode: "330" } },
+      { ...wireCatalog[1], id: "w-good", attributes: { overallDia: 0.08, patchcordCode: "310" } }
+    ];
+    for (const wirePartNumber of [
+      "7-101310202-24", "7-10131020-024", "P-101310202-024",
+      "7-101999202-024", "7-101320202-024", "7-101330202-024"
+    ]) {
+      expect(lookupWireOverallDiameterIn({ wirePartNumber }, catalog)).toBeNull();
+    }
+  });
+
   it("counts each wirelist wire on every section between its endpoints", () => {
     const diameters = cableSectionBundleDiameters({
       connectors,

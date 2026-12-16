@@ -655,13 +655,52 @@ function resolveSnapshotEndpointNodeId(
   return "";
 }
 
-function readPositiveOverallDia(part: { category?: string; attributes?: object | null } | undefined): number | null {
+export function readWireOverallDiameterIn(part: { category?: string; attributes?: object | null } | undefined): number | null {
   if (!part || part.category !== "wire") {
     return null;
   }
   const raw = readAttr(part.attributes, "overallDia");
   const value = typeof raw === "number" ? raw : typeof raw === "string" && raw.trim() ? Number(raw) : Number.NaN;
   return Number.isFinite(value) && value > 0 ? value : null;
+}
+
+type WireRun = { wireComponentId?: string; wirePartNumber?: string };
+type WireResolver = (wire: WireRun) => { category?: string; attributes?: object | null } | undefined;
+
+/** Resolve the wire for sizing only. The full patchcord number stays on the purchasing line. */
+export function lookupWireOverallDiameterIn(
+  wire: WireRun,
+  catalog: readonly TubingCatalogPart[],
+  resolveWire?: WireResolver
+): number | null {
+  const partNumber = wire.wirePartNumber?.trim().toLowerCase();
+  // Non-BOM parentheses and the HALF marker don't affect the wire's cross section.
+  const bare = partNumber?.replace(/^\((.*)\)$/, "$1").trim();
+  const code = bare?.match(/^7-\d{3}(\d{3})\d{3}-\d{3}(?:\s*\(half\))?$/)?.[1];
+  if (code) {
+    // Imported rows can retain an old wire id. Only the middle three digits identify the wire.
+    const matches = catalog.filter(
+      (part) => part.category === "wire" && readAttr(part.attributes, "patchcordCode") === code
+    );
+    if (matches.length > 0) {
+      return matches.length === 1 ? readWireOverallDiameterIn(matches[0]) : null;
+    }
+  } else {
+    if (resolveWire) {
+      return readWireOverallDiameterIn(resolveWire(wire));
+    }
+    const id = wire.wireComponentId?.trim();
+    const linked = id && catalog.find((part) => part.id === id);
+    if (linked) {
+      return readWireOverallDiameterIn(linked);
+    }
+  }
+  if (!partNumber) {
+    return null;
+  }
+  return readWireOverallDiameterIn(
+    catalog.find((part) => part.category === "wire" && part.partNumber.trim().toLowerCase() === partNumber)
+  );
 }
 
 function computeBundleDiameterIn(wireDiameters: ReadonlyArray<number | null>): number | null {
@@ -685,11 +724,8 @@ function computeBundleDiameterIn(wireDiameters: ReadonlyArray<number | null>): n
  */
 export function computeCableSectionBundleDiameters(input: {
   snapshot: Pick<DesignSnapshot, "connectors" | "junctions" | "paths" | "pinMappings">;
-  wireCatalog: ReadonlyArray<{ id: string; category: string; partNumber: string; attributes?: object | null }>;
-  resolveWire?: (wire: {
-    wireComponentId?: string;
-    wirePartNumber?: string;
-  }) => { category?: string; attributes?: object | null } | undefined;
+  wireCatalog: readonly TubingCatalogPart[];
+  resolveWire?: WireResolver;
 }): Map<string, number | null> {
   const junctions = input.snapshot.junctions ?? [];
   const mappedPathIds = pinMappedPathIds(input.snapshot.pinMappings);
@@ -704,27 +740,6 @@ export function computeCableSectionBundleDiameters(input: {
   for (const path of cablePaths) {
     diametersBySection.set(path.id, []);
   }
-
-  const lookupWireDia = (wire: { wireComponentId?: string; wirePartNumber?: string }): number | null => {
-    if (input.resolveWire) {
-      return readPositiveOverallDia(input.resolveWire(wire));
-    }
-    const id = wire.wireComponentId?.trim();
-    if (id) {
-      const match = input.wireCatalog.find((part) => part.id === id);
-      if (match) {
-        return readPositiveOverallDia(match);
-      }
-    }
-    const partNumber = wire.wirePartNumber?.trim().toLowerCase();
-    if (!partNumber) {
-      return null;
-    }
-    const match = input.wireCatalog.find(
-      (part) => part.category === "wire" && part.partNumber.trim().toLowerCase() === partNumber
-    );
-    return readPositiveOverallDia(match);
-  };
 
   for (const wire of wireRuns) {
     const fromNodeId = resolveSnapshotEndpointNodeId(
@@ -745,7 +760,7 @@ export function computeCableSectionBundleDiameters(input: {
     if (!sectionIds) {
       continue;
     }
-    const diameter = lookupWireDia(wire);
+    const diameter = lookupWireOverallDiameterIn(wire, input.wireCatalog, input.resolveWire);
     for (const sectionId of sectionIds) {
       diametersBySection.get(sectionId)?.push(diameter);
     }

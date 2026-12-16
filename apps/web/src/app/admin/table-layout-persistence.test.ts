@@ -62,7 +62,8 @@ describe("table layout persistence helpers", () => {
     );
     expect(latest).toEqual({
       columnOrder: ["partNumber", "family"],
-      columnWidths: { family: 199 }
+      columnWidths: { family: 199 },
+      savedAt: Date.parse("2026-05-19T12:00:00.000Z")
     });
   });
 
@@ -81,7 +82,8 @@ describe("table layout persistence helpers", () => {
     );
     expect(latest).toEqual({
       columnOrder: ["partNumber", "description"],
-      columnWidths: { description: 220 }
+      columnWidths: { description: 220 },
+      savedAt: Date.parse("2026-05-19T11:59:00.000Z")
     });
   });
 });

@@ -73,7 +73,9 @@ describe("DetailsSummary", () => {
     expect(screen.getByText("Breakout jx: bundle dia 0.3465 in")).toBeInTheDocument();
     const lengthTotalsList = screen.getByLabelText("Cable section length totals");
     const partTotalsList = screen.getByLabelText("Material totals by part number");
-    expect(lengthTotalsList.compareDocumentPosition(partTotalsList) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const itemsHeading = screen.getByRole("heading", { name: "Items", level: 5 });
+    expect(lengthTotalsList.nextElementSibling).toBe(itemsHeading);
+    expect(partTotalsList.previousElementSibling).toBe(itemsHeading);
     expect(partTotalsList).toHaveTextContent("Expandable sleeving 875010: 18 in");
     expect(partTotalsList).toHaveTextContent("Shrink tubing 875000: 8 in");
     expect(screen.getByText("Total cable length: 18 in")).toBeInTheDocument();

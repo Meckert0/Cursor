@@ -234,10 +234,8 @@ export function DetailsSummary({
             <li>Wire braid total: {formatMaterialLength(materialTotals.byMaterial.wire_braid)}</li>
             <li>Shrink tubing total: {formatMaterialLength(materialTotals.byMaterial.shrink_tubing)}</li>
           </ul>
-          <ul
-            aria-label="Material totals by part number"
-            className={materialTotals.parts.length > 0 ? styles.partBreakdown : undefined}
-          >
+          {materialTotals.parts.length > 0 ? <h5>Items</h5> : null}
+          <ul aria-label="Material totals by part number">
             {materialTotals.parts.map((part) => (
               <li key={`${part.kind}:${part.partNumber}`}>
                 {CABLE_MATERIAL_LABELS[part.kind]} {part.partNumber ?? "(unresolved size)"}: {formatMaterialLength(part.lengthIn)}

@@ -12,10 +12,6 @@ export interface RemoteTableLayoutSnapshot {
 
 const STORAGE_KEY_PREFIX = "cdt-admin-table-layout";
 
-function canUseStorage(): boolean {
-  return typeof window !== "undefined" && typeof window.localStorage !== "undefined";
-}
-
 function toEpochMs(value: string | number | undefined): number | null {
   if (typeof value === "number" && Number.isFinite(value)) {
     return value;
@@ -32,7 +28,7 @@ export function getTableLayoutStorageKey(scope: string): string {
 }
 
 export function readLocalTableLayoutSnapshot(scope: string): LocalTableLayoutSnapshot | null {
-  if (!canUseStorage()) {
+  if (typeof window === "undefined") {
     return null;
   }
   try {
@@ -63,7 +59,7 @@ export function readLocalTableLayoutSnapshot(scope: string): LocalTableLayoutSna
 }
 
 export function writeLocalTableLayoutSnapshot(scope: string, snapshot: LocalTableLayoutSnapshot): void {
-  if (!canUseStorage()) {
+  if (typeof window === "undefined") {
     return;
   }
   try {
@@ -76,33 +72,13 @@ export function writeLocalTableLayoutSnapshot(scope: string, snapshot: LocalTabl
 export function pickLatestTableLayout(
   localSnapshot: LocalTableLayoutSnapshot | null,
   remoteSnapshot: RemoteTableLayoutSnapshot | null
-): { columnOrder: string[]; columnWidths: Record<string, number> } | null {
-  if (!localSnapshot && !remoteSnapshot) {
-    return null;
-  }
-  if (!remoteSnapshot) {
-    return localSnapshot
-      ? {
-          columnOrder: localSnapshot.columnOrder,
-          columnWidths: localSnapshot.columnWidths
-        }
-      : null;
-  }
-  if (!localSnapshot) {
-    return {
-      columnOrder: remoteSnapshot.columnOrder,
-      columnWidths: remoteSnapshot.columnWidths
-    };
-  }
-  const remoteUpdatedAt = toEpochMs(remoteSnapshot.updatedAt);
-  if (remoteUpdatedAt === null || localSnapshot.savedAt >= remoteUpdatedAt) {
-    return {
-      columnOrder: localSnapshot.columnOrder,
-      columnWidths: localSnapshot.columnWidths
-    };
-  }
+): LocalTableLayoutSnapshot | null {
+  if (!remoteSnapshot) return localSnapshot;
+  const remoteUpdatedAt = toEpochMs(remoteSnapshot.updatedAt) ?? 0;
+  if (localSnapshot && localSnapshot.savedAt >= remoteUpdatedAt) return localSnapshot;
   return {
     columnOrder: remoteSnapshot.columnOrder,
-    columnWidths: remoteSnapshot.columnWidths
+    columnWidths: remoteSnapshot.columnWidths,
+    savedAt: remoteUpdatedAt
   };
 }

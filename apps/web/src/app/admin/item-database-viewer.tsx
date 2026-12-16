@@ -64,6 +64,7 @@ export interface ItemDatabaseViewerProps {
 }
 
 interface CategoryVirtualTableProps {
+  currentUserId: string;
   category: Category;
   items: LibraryComponentDto[];
   relationships: PartRelationshipDto[];
@@ -74,7 +75,7 @@ interface CategoryVirtualTableProps {
 
 const ROW_HEIGHT = 34;
 const OVERSCAN = 10;
-const COLUMN_MIN_WIDTH = 56;
+const COLUMN_MIN_WIDTH = 60;
 const COLUMN_MAX_WIDTH = 560;
 const LOCKED_FIRST_COLUMN_ID = "partNumber";
 const ACTIONS_COLUMN_ID = "actions";
@@ -133,7 +134,7 @@ function getEditFieldScopeByCategory(category: Category): string {
 function normalizeColumnOrder(inputOrder: string[], defaultOrder: string[]): string[] {
   const withoutLocked = inputOrder.filter((columnId) => columnId !== LOCKED_FIRST_COLUMN_ID);
   const allowedNonLocked = defaultOrder.filter((columnId) => columnId !== LOCKED_FIRST_COLUMN_ID);
-  const orderedKnown = withoutLocked.filter((columnId) => allowedNonLocked.includes(columnId));
+  const orderedKnown = [...new Set(withoutLocked.filter((columnId) => allowedNonLocked.includes(columnId)))];
   const missing = allowedNonLocked.filter((columnId) => !orderedKnown.includes(columnId));
   return [LOCKED_FIRST_COLUMN_ID, ...orderedKnown, ...missing];
 }
@@ -240,11 +241,7 @@ function toLayoutPayload(
   return {
     scope,
     columnOrder: normalizeColumnOrder(columnOrder, defaultColumnOrder),
-    columnWidths: Object.fromEntries(
-      Object.entries(columnSizing)
-        .filter(([, width]) => Number.isFinite(width))
-        .map(([columnId, width]) => [columnId, clampWidth(width)])
-    )
+    columnWidths: normalizeColumnSizing(columnSizing)
   };
 }
 
@@ -1014,7 +1011,7 @@ function EditItemModal({
   );
 }
 
-function CategoryVirtualTable({ category, items, editAction, deleteAction, relationships, media }: CategoryVirtualTableProps) {
+function CategoryVirtualTable({ category, currentUserId, items, editAction, deleteAction, relationships, media }: CategoryVirtualTableProps) {
   const scope = getScopeByCategory(category);
   const viewportRef = useRef<HTMLDivElement>(null);
   const bottomScrollbarRef = useRef<HTMLDivElement>(null);
@@ -1022,194 +1019,94 @@ function CategoryVirtualTable({ category, items, editAction, deleteAction, relat
   const [scrollTop, setScrollTop] = useState(0);
   const [viewportHeight, setViewportHeight] = useState(360);
   const [editingItem, setEditingItem] = useState<LibraryComponentDto | null>(null);
-  const [isPreferencesHydrated, setIsPreferencesHydrated] = useState(false);
   const [columnOrder, setColumnOrder] = useState<ColumnOrderState>([]);
   const [columnSizing, setColumnSizing] = useState<ColumnSizingState>({});
   const [draggingColumnId, setDraggingColumnId] = useState<string | null>(null);
-  const saveTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const scopeRef = useRef(scope);
-  const columnOrderRef = useRef<ColumnOrderState>([]);
-  const columnSizingRef = useRef<ColumnSizingState>({});
-  const defaultColumnOrderRef = useRef<string[]>([]);
-  const isPreferencesHydratedRef = useRef(false);
+  const localScope = `${currentUserId}:${scope}`;
+  const editedRef = useRef(false);
+  const pendingSave = useRef<LibraryTablePreferencesDto | null>(null);
 
   const columns = useMemo(() => getColumnDefs(category, setEditingItem), [category]);
   const defaultColumnOrder = useMemo(() => columns.map((column) => column.id as string), [columns]);
-
-  useEffect(() => {
-    scopeRef.current = scope;
-  }, [scope]);
-
-  useEffect(() => {
-    columnOrderRef.current = columnOrder;
-  }, [columnOrder]);
-
-  useEffect(() => {
-    columnSizingRef.current = columnSizing;
-  }, [columnSizing]);
-
-  useEffect(() => {
-    defaultColumnOrderRef.current = defaultColumnOrder;
-  }, [defaultColumnOrder]);
-
-  useEffect(() => {
-    isPreferencesHydratedRef.current = isPreferencesHydrated;
-  }, [isPreferencesHydrated]);
-
-  const flushPreferences = useCallback((keepalive: boolean) => {
-    if (!isPreferencesHydratedRef.current) {
-      return;
-    }
-    if (saveTimeoutRef.current) {
-      clearTimeout(saveTimeoutRef.current);
-      saveTimeoutRef.current = null;
-    }
-    const payload = toLayoutPayload(
-      scopeRef.current,
-      columnOrderRef.current,
-      columnSizingRef.current,
-      defaultColumnOrderRef.current
-    );
-    writeLocalTableLayoutSnapshot(payload.scope, {
-      columnOrder: payload.columnOrder,
-      columnWidths: payload.columnWidths,
-      savedAt: Date.now()
-    });
-    void updateLibraryTablePreferences({ ...payload, keepalive })
-      .then((saved) => {
-        writeLocalTableLayoutSnapshot(payload.scope, {
-          columnOrder: saved.columnOrder,
-          columnWidths: normalizeColumnSizing(saved.columnWidths),
-          savedAt: Date.parse(saved.updatedAt ?? "") || Date.now()
-        });
-      })
-      .catch(() => {
-        // Keep local state responsive even if save fails.
-      });
-  }, []);
 
   // eslint-disable-next-line react-hooks/incompatible-library
   const table = useReactTable({
     data: items,
     columns,
-    state: {
-      columnOrder,
-      columnSizing
+    defaultColumn: { maxSize: COLUMN_MAX_WIDTH },
+    state: { columnOrder, columnSizing },
+    onColumnOrderChange: (update) => {
+      editedRef.current = true;
+      setColumnOrder(update);
     },
-    onColumnOrderChange: setColumnOrder,
-    onColumnSizingChange: setColumnSizing,
+    onColumnSizingChange: (update) => {
+      editedRef.current = true;
+      setColumnSizing(update);
+    },
     getCoreRowModel: getCoreRowModel(),
     columnResizeMode: "onChange",
     enableColumnResizing: true
   });
 
   useEffect(() => {
-    let isMounted = true;
-    setIsPreferencesHydrated(false);
-    setColumnOrder(defaultColumnOrder);
-    setColumnSizing({});
-    const localSnapshot = readLocalTableLayoutSnapshot(scope);
-    if (localSnapshot) {
-      setColumnOrder(normalizeColumnOrder(localSnapshot.columnOrder, defaultColumnOrder));
-      setColumnSizing(normalizeColumnSizing(localSnapshot.columnWidths));
+    let mounted = true;
+    const local = readLocalTableLayoutSnapshot(localScope);
+    function restore(layout: Pick<LibraryTablePreferencesDto, "columnOrder" | "columnWidths">) {
+      setColumnOrder(normalizeColumnOrder(layout.columnOrder, defaultColumnOrder));
+      setColumnSizing(normalizeColumnSizing(layout.columnWidths));
     }
+    if (local) restore(local);
     void getLibraryTablePreferences(scope)
-      .then((prefs) => {
-        if (!isMounted) {
-          return;
+      .then((remote) => {
+        // A late GET must not undo a drag or resize made while the table was loading.
+        if (!mounted || editedRef.current || !remote) return;
+        const latest = pickLatestTableLayout(readLocalTableLayoutSnapshot(localScope), remote);
+        if (latest) {
+          restore(latest);
+          writeLocalTableLayoutSnapshot(localScope, latest);
         }
-        const latest = pickLatestTableLayout(localSnapshot, prefs);
-        if (!latest) {
-          setColumnOrder(defaultColumnOrder);
-          setColumnSizing({});
-          return;
-        }
-        const requestedOrder =
-          latest.columnOrder.length > 0
-            ? defaultColumnOrder.filter((columnId) => latest.columnOrder.includes(columnId))
-            : defaultColumnOrder;
-        const appended = defaultColumnOrder.filter((columnId) => !requestedOrder.includes(columnId));
-        const normalizedOrder = normalizeColumnOrder([...requestedOrder, ...appended], defaultColumnOrder);
-        const normalizedSizing = normalizeColumnSizing(latest.columnWidths);
-        setColumnOrder(normalizedOrder);
-        setColumnSizing(normalizedSizing);
-        writeLocalTableLayoutSnapshot(scope, {
-          columnOrder: normalizedOrder,
-          columnWidths: normalizedSizing,
-          savedAt: Date.now()
-        });
       })
       .catch(() => {
-        if (isMounted) {
-          if (!localSnapshot) {
-            setColumnOrder(defaultColumnOrder);
-            setColumnSizing({});
-          }
-        }
-      })
-      .finally(() => {
-        if (isMounted) {
-          setIsPreferencesHydrated(true);
-        }
+        // The browser copy is still available when the account settings cannot load.
       });
     return () => {
-      isMounted = false;
-      if (saveTimeoutRef.current) {
-        clearTimeout(saveTimeoutRef.current);
-      }
+      mounted = false;
     };
-  }, [defaultColumnOrder, scope]);
+  }, [defaultColumnOrder, localScope, scope]);
+
+  const flushPreferences = useCallback(() => {
+    const payload = pendingSave.current;
+    if (!payload) return;
+    pendingSave.current = null;
+    // Never let a slow save response replace a newer edit in local storage.
+    void updateLibraryTablePreferences({ ...payload, keepalive: true }).catch(() => {
+      // The local copy survives a failed request.
+    });
+  }, []);
 
   useEffect(() => {
-    if (!isPreferencesHydrated) {
-      return;
-    }
-    if (saveTimeoutRef.current) {
-      clearTimeout(saveTimeoutRef.current);
-    }
-    const pendingPayload = toLayoutPayload(scope, columnOrder, columnSizing, defaultColumnOrder);
-    writeLocalTableLayoutSnapshot(scope, {
-      columnOrder: pendingPayload.columnOrder,
-      columnWidths: pendingPayload.columnWidths,
+    if (!editedRef.current) return;
+    const payload = toLayoutPayload(scope, columnOrder, columnSizing, defaultColumnOrder);
+    writeLocalTableLayoutSnapshot(localScope, {
+      columnOrder: payload.columnOrder,
+      columnWidths: payload.columnWidths,
       savedAt: Date.now()
     });
-    saveTimeoutRef.current = setTimeout(() => {
-      const payload = toLayoutPayload(scope, columnOrder, columnSizing, defaultColumnOrder);
-      void updateLibraryTablePreferences(payload)
-        .then((saved) => {
-          writeLocalTableLayoutSnapshot(scope, {
-            columnOrder: saved.columnOrder,
-            columnWidths: normalizeColumnSizing(saved.columnWidths),
-            savedAt: Date.parse(saved.updatedAt ?? "") || Date.now()
-          });
-        })
-        .catch(() => {
-          // Keep local state responsive even if save fails.
-        });
-    }, 450);
-    return () => {
-      if (saveTimeoutRef.current) {
-        clearTimeout(saveTimeoutRef.current);
-      }
-    };
-  }, [columnOrder, columnSizing, defaultColumnOrder, isPreferencesHydrated, scope]);
+    pendingSave.current = payload;
+    const timer = setTimeout(flushPreferences, 450);
+    return () => clearTimeout(timer);
+  }, [columnOrder, columnSizing, defaultColumnOrder, flushPreferences, localScope, scope]);
 
   useEffect(() => {
-    function handlePageHide() {
-      flushPreferences(true);
-    }
-
     function handleVisibilityChange() {
-      if (document.visibilityState === "hidden") {
-        flushPreferences(true);
-      }
+      if (document.visibilityState === "hidden") flushPreferences();
     }
-
-    window.addEventListener("pagehide", handlePageHide);
+    window.addEventListener("pagehide", flushPreferences);
     document.addEventListener("visibilitychange", handleVisibilityChange);
     return () => {
-      window.removeEventListener("pagehide", handlePageHide);
+      window.removeEventListener("pagehide", flushPreferences);
       document.removeEventListener("visibilitychange", handleVisibilityChange);
+      flushPreferences();
     };
   }, [flushPreferences]);
 
@@ -1310,10 +1207,10 @@ function CategoryVirtualTable({ category, items, editAction, deleteAction, relat
       if (isLockedColumn || isResizing || !draggingColumnId || draggingColumnId === targetColumnId) {
         return;
       }
-      setColumnOrder((current) => reorderColumnOrder(current, draggingColumnId, targetColumnId, defaultColumnOrder));
+      table.setColumnOrder((current) => reorderColumnOrder(current, draggingColumnId, targetColumnId, defaultColumnOrder));
       setDraggingColumnId(null);
     },
-    [defaultColumnOrder, draggingColumnId]
+    [defaultColumnOrder, draggingColumnId, table]
   );
 
   const handleHeaderDragEnd = useCallback(() => {
@@ -1489,6 +1386,8 @@ export function ItemDatabaseViewer({
                   {categoryItems.length > 0 ? (
                     <div className={styles.tableWrap}>
                       <CategoryVirtualTable
+                        key={currentUserId}
+                        currentUserId={currentUserId}
                         category={currentCategory}
                         items={categoryItems}
                         relationships={relationships}

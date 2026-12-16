@@ -48,6 +48,8 @@
   font-size: 13px;
 }
 
-.summaryPanel .partBreakdown {
-  margin-top: 8px;
+.materialTotals h5 {
+  margin: 10px 0 6px;
+  color: #1e293b;
+  font-size: 12px;
 }

@@ -40,14 +40,15 @@ function snapshot(): RevisionDto["snapshot"] {
   };
 }
 
+const wire = (partNumber: string, attributes: LibraryComponentDto["attributes"]): LibraryComponentDto => ({
+  id: partNumber, category: "wire", family: "Test", partNumber, description: partNumber,
+  isActive: true, isReviewed: true, stockStatus: "unknown", attributes,
+  createdByUserId: "test", createdAt: "", lastEditedByUserId: "test", lastEditedAt: "", updatedAt: ""
+});
+
 describe("WirelistGrid verifier", () => {
   it("explains wire diameter errors only on real runs while enabled and still autosaves", async () => {
     vi.useFakeTimers();
-    const wire = (partNumber: string, attributes: LibraryComponentDto["attributes"]): LibraryComponentDto => ({
-      id: partNumber, category: "wire", family: "Test", partNumber, description: partNumber,
-      isActive: true, isReviewed: true, stockStatus: "unknown", attributes,
-      createdByUserId: "test", createdAt: "", lastEditedByUserId: "test", lastEditedAt: "", updatedAt: ""
-    });
     const save = vi.fn(async ({ snapshot }: { snapshot: RevisionDto["snapshot"] }) => ({ ok: true, snapshot }));
     render(
       <WirelistGrid
@@ -72,13 +73,13 @@ describe("WirelistGrid verifier", () => {
     expect(cell).not.toHaveAttribute("title");
     fireEvent.click(toggle);
     expect(cell).toHaveClass(styles.cellInvalid);
-    expect(cell).toHaveAttribute("title", "No wire or patchcord is defined for this run.");
+    expect(cell).toHaveAttribute("title", "Fail — Diameter unavailable. No wire or patchcord is defined for this run.");
     expect(draft.closest("td")).not.toHaveAttribute("title");
     expect(draft.closest("td")).not.toHaveClass(styles.cellInvalid);
 
     for (const [value, reason] of [
       ["UNKNOWN", /not found/i],
-      ["ZERO", /diameter is zero/i],
+      ["ZERO", /diameter 0 in/i],
       ["MISSING", /no overall diameter/i],
       ["BAD", /positive number/i],
       ["7-101999202-024", /wire code 999/i]
@@ -100,9 +101,83 @@ describe("WirelistGrid verifier", () => {
     for (const value of ["7-101022202-024", "GOOD"]) {
       fireEvent.change(input, { target: { value } });
       expect(cell).not.toHaveClass(styles.cellInvalid);
-      expect(cell).not.toHaveAttribute("title");
+      expect(cell?.title).toMatch(/Pass — Diameter 0.056 in/);
+      if (value.startsWith("7-")) {
+        expect(cell).toHaveClass(styles.cellPartial);
+        expect(cell?.title).toMatch(/Unchecked — Length 24 in.*Both endpoints/);
+      } else {
+        expect(cell).toHaveClass(styles.cellValid);
+      }
       expect(input).not.toHaveAttribute("aria-invalid");
     }
+  });
+
+  it("checks both patchcord measurements on the part cell and never uses or changes Length", async () => {
+    vi.useFakeTimers();
+    const data = snapshot();
+    data.connectors.push({ id: "c2", reference: "J2", pins: [{ id: "1", number: "1" }] });
+    data.paths[0] = { ...data.paths[0], toLocation: "J2 - 1", wirePartNumber: "7-101022202-018" };
+    data.paths.push({ id: "cable", pathType: "cable", fromConnectorId: "c1", toConnectorId: "c2", length: 12 });
+    const save = vi.fn(async ({ snapshot }: { snapshot: RevisionDto["snapshot"] }) => ({ ok: true, snapshot }));
+    render(
+      <WirelistGrid
+        revisionId="rev-patchcord"
+        initialSnapshot={data}
+        initialSnapshotHash="hash"
+        wireCatalog={[
+          wire("GOOD", { patchcordCode: "022", overallDia: 0.056 }),
+          wire("ZERO", { patchcordCode: "023", overallDia: 0 })
+        ]}
+        connectorCatalog={[{ ...wire("MOD-1", {}), category: "frame", side: "ITA", family: "i1" }]}
+        importWirelistAction={async () => ({ ok: false })}
+        exportWirelistAction={async () => ({ ok: false })}
+        saveWirelistAction={save}
+      />
+    );
+    const part = screen.getByLabelText("Wire/Patchcord P/N for run 1");
+    const length = screen.getByLabelText("Length (in) for run 1");
+    const cell = part.closest("td")!;
+    const toggle = screen.getByRole("switch");
+    expect(part).not.toHaveAttribute("title");
+    fireEvent.click(toggle);
+    expect(cell).toHaveClass(styles.cellValid);
+    expect(cell.title.split("\n")).toEqual([
+      "Pass — Diameter 0.056 in",
+      "Pass — Length 18 in. Expected 18 in (12 in on the canvas + 6 in for J1 i1 ITA)."
+    ]);
+    expect(length).toHaveValue("");
+    expect(length.closest("td")).not.toHaveAttribute("title");
+    expect(length.closest("td")?.className).toBe("");
+    expect(length).not.toHaveAttribute("aria-invalid");
+
+    fireEvent.change(part, { target: { value: "7-101022202-012" } });
+    expect(cell).toHaveClass(styles.cellInvalid);
+    expect(part).toHaveAttribute("aria-invalid", "true");
+    expect(cell.title).toMatch(/Pass — Diameter 0.056 in\nFail — Length 12 in. Expected 18 in/);
+    await act(() => vi.advanceTimersByTimeAsync(1000));
+    expect(save.mock.calls[0][0].snapshot.paths[1].length).toBeUndefined();
+
+    fireEvent.change(length, { target: { value: "99" } });
+    fireEvent.change(part, { target: { value: "7-101023202-018" } });
+    expect(cell).toHaveClass(styles.cellInvalid);
+    expect(cell.title).toMatch(/Fail — Diameter 0 in.*\nPass — Length 18 in/);
+    fireEvent.change(part, { target: { value: "7-101999202-006" } });
+    expect(cell.title).toMatch(/Fail — Diameter .*wire code 999.*\nFail — Length 6 in/);
+    fireEvent.change(part, { target: { value: "(7-101022202-018)" } });
+    expect(cell).toHaveClass(styles.cellValid);
+    expect(length).toHaveValue("99");
+    expect(length.closest("td")).not.toHaveAttribute("title");
+    await act(() => vi.advanceTimersByTimeAsync(1000));
+    expect(save.mock.calls[1][0].snapshot.paths[1].length).toBe(99);
+
+    fireEvent.click(toggle);
+    expect(cell).not.toHaveAttribute("title");
+    expect(cell).not.toHaveClass(styles.cellValid);
+    fireEvent.click(toggle);
+    fireEvent.change(part, { target: { value: "GOOD" } });
+    expect(cell.title).toBe("Pass — Diameter 0.056 in");
+    expect(length.closest("td")).toHaveClass(styles.cellInvalid);
+    expect(length).toHaveAccessibleDescription(/Fail — Length 99 in. Expected 18 in/);
   });
 
   it("checks lengths on hover without filling or clearing the cell on edits, blur or autosave", async () => {
@@ -198,14 +273,23 @@ describe("WirelistGrid verifier", () => {
     expect(save.mock.calls[0][0].snapshot.paths[0].length).toBe(19);
   });
 
-  it("keeps typed locations and only flags them when the verifier is on", () => {
+  it("keeps typed locations and lists location and contact checks only when enabled", () => {
+    const data = snapshot();
+    data.connectors[0].libraryComponentId = "module";
+    data.paths[0].fromContact = "A";
+    data.paths[0].toContact = "UNKNOWN";
     render(
       <WirelistGrid
         revisionId="rev-wirelist"
-        initialSnapshot={snapshot()}
+        initialSnapshot={data}
         initialSnapshotHash="hash"
         wireCatalog={[]}
         connectorCatalog={[]}
+        contactCatalog={["A", "B"].map(part => ({ ...wire(part, {}), category: "contact" }))}
+        moduleContactCompat={[
+          { modulePartId: "module", contactPartId: "A", status: "allowed" },
+          { modulePartId: "module", contactPartId: "B", status: "forbidden" }
+        ]}
         importWirelistAction={async () => ({ ok: false, error: "unused" })}
         exportWirelistAction={async () => ({ ok: false, error: "unused" })}
         saveWirelistAction={async () => ({ ok: false, error: "unused" })}
@@ -219,11 +303,21 @@ describe("WirelistGrid verifier", () => {
     expect(fromLocation).not.toHaveAttribute("list");
     expect(toLocation).not.toHaveAttribute("list");
     expect(document.querySelector("datalist")).not.toBeInTheDocument();
+    const fromContact = document.querySelector<HTMLInputElement>('[data-cell-key="fromContact"]')!;
+    const toContact = document.querySelector<HTMLInputElement>('[data-cell-key="toContact"]')!;
+    expect(fromContact.closest("td")).not.toHaveAttribute("title");
+    expect(fromLocation?.closest("td")).not.toHaveAttribute("title");
 
     fireEvent.click(screen.getByRole("switch"));
+    expect(fromContact.closest("td")?.title).toBe("Pass — Contact part number found\nPass — Contact is compatible");
+    expect(toContact.closest("td")?.title).toBe("Fail — Contact part number not found\nUnchecked — Compatibility");
+    fireEvent.change(fromContact, { target: { value: "B" } });
+    expect(fromContact.closest("td")?.title).toBe("Pass — Contact part number found\nFail — Contact is not compatible with this module");
     expect(fromLocation).toHaveValue("J1 - 1");
     expect(toLocation).toHaveValue("GONE - 9");
-    expect(fromLocation?.closest("td")).not.toHaveAttribute("title");
-    expect(toLocation?.closest("td")).toHaveAttribute("title", "Connector name does not exist");
+    expect(fromLocation?.closest("td")?.title).toBe("Pass — Connector found\nPass — Position found");
+    expect(toLocation?.closest("td")?.title).toBe("Fail — Connector name does not exist\nUnchecked — Position");
+    fireEvent.change(fromLocation!, { target: { value: "J1 - 9" } });
+    expect(fromLocation?.closest("td")?.title).toBe("Pass — Connector found\nFail — Connector position not correct");
   });
 });

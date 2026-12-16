@@ -9,6 +9,7 @@ import {
   calculateHarnessShrinkTubing,
   computeCableSectionBundleDiameters,
   isISeriesOrGSeriesCableClampConnector,
+  parsePatchcordPartNumber,
   selectShrinkTubingForBundleDiameter,
   type TubingCatalogPart
 } from "./tubing-rules.js";
@@ -254,6 +255,16 @@ test("calculateHarnessShrinkTubing emits zero tubing for unsleeved sections and 
   assert.equal(plan.bySection.size, 0);
   assert.equal(plan.junctions.length, 0);
   assert.equal(plan.totalLengthIn, 0);
+});
+
+test("patchcord wire codes retain leading zeros and lengths come from the suffix", () => {
+  for (const part of ["7-101022202-006", " (7-101022202-006) ", "7-101022202-006 (HALF)"]) {
+    assert.deepEqual(parsePatchcordPartNumber(part), { wireCode: "022", lengthIn: 6 });
+  }
+  assert.equal(parsePatchcordPartNumber("7-101022202-000")?.lengthIn, 0);
+  for (const part of ["7-101022202-06", "7-101022202-01X", "7-10102220-006", "M22759/16-22"]) {
+    assert.equal(parsePatchcordPartNumber(part), undefined);
+  }
 });
 
 test("all reviewed patchcord codes size the cable section even when the full part is absent from the BOM catalog", () => {

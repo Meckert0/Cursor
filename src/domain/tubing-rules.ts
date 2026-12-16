@@ -685,6 +685,13 @@ export function readWireOverallDiameterIn(part: DiameterPart | undefined): numbe
   return inspectWireDiameter(part).diameterIn;
 }
 
+/** Keep the three-digit catalog code intact while interpreting the suffix in inches. */
+export function parsePatchcordPartNumber(partNumber?: string) {
+  const bare = partNumber?.trim().replace(/^\((.*)\)$/, "$1").trim();
+  const match = bare?.match(/^7-\d{3}(\d{3})\d{3}-(\d{3})(?:\s*\(half\))?$/i);
+  return match ? { wireCode: match[1], lengthIn: Number(match[2]) } : undefined;
+}
+
 /** The wirelist verifier and bundle sizing must resolve the same wire. */
 export function resolveWireDiameter(
   wire: WireRun,
@@ -692,9 +699,7 @@ export function resolveWireDiameter(
   resolveWire?: WireResolver
 ): WireDiameterResult {
   const partNumber = wire.wirePartNumber?.trim().toLowerCase();
-  // Non-BOM parentheses and the HALF marker don't affect the wire's cross section.
-  const bare = partNumber?.replace(/^\((.*)\)$/, "$1").trim();
-  const code = bare?.match(/^7-\d{3}(\d{3})\d{3}-\d{3}(?:\s*\(half\))?$/)?.[1];
+  const code = parsePatchcordPartNumber(partNumber)?.wireCode;
   if (code) {
     // Imported rows can retain an old wire id. Only the middle three digits identify the wire.
     const matches = catalog.filter(

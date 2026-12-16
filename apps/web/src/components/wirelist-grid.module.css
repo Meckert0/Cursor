@@ -240,6 +240,7 @@
   background: transparent;
 }
 
+.table tbody tr td.cellValid,
 .table tbody tr td.cellPartial,
 .table tbody tr td.cellInvalid {
   cursor: help;

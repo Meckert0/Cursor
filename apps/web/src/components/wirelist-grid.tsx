@@ -13,7 +13,7 @@ import {
 } from "react";
 import type { LibraryComponentDto, RevisionDto } from "@/lib/api";
 import { readCanvasDraftSnapshot } from "@/lib/cable-canvas-utils";
-import { buildWireLengthCalculator, verifyWireLength } from "@/lib/wirelist-length";
+import { buildWireLengthCalculator, verifyWireMeasurements } from "@/lib/wirelist-length";
 import { buildColumnsCounted } from "@/lib/wirelist-columns-counted";
 import {
   buildConnectorPositionLookup,
@@ -24,7 +24,8 @@ import {
   validateWirelistRows,
   verifyWirelistContact,
   verifyWirelistLocation,
-  wirelistDiameterError,
+  wirelistContactTitle,
+  wirelistLocationTitle,
   wirelistRowsToSnapshot,
   type WirelistContactRelationshipRow,
   type WirelistLocationState,
@@ -812,10 +813,11 @@ export function WirelistGrid({
               const isDraftRow = rowIndex === rows.length;
               const isSelected = selectedRowIds.includes(row.id);
               const shouldVerify = verifierEnabled && !isDraftRow;
-              const lengthCheck = shouldVerify && calculateLength
-                ? verifyWireLength(row.length, calculateLength(row))
+              const measurements = shouldVerify && calculateLength
+                ? verifyWireMeasurements(row, wireOptions, calculateLength(row))
                 : undefined;
-              const diameterError = shouldVerify ? wirelistDiameterError(row, wireOptions) : undefined;
+              const partCheck = measurements?.part;
+              const lengthCheck = measurements?.length;
               const fromCheck = shouldVerify
                 ? verifyWirelistLocation(row.fromLocation, connectorPositions)
                 : { state: "empty" as WirelistLocationState, message: null };
@@ -871,7 +873,7 @@ export function WirelistGrid({
                     }}
                   />
                 </td>
-                <td className={verifierCellClass(fromCheck.state)} title={fromCheck.message ?? undefined}>
+                <td className={verifierCellClass(fromCheck.state)} title={wirelistLocationTitle(fromCheck)}>
                   <input
                     value={row.fromLocation}
                     data-row-index={rowIndex}
@@ -884,7 +886,7 @@ export function WirelistGrid({
                     }}
                   />
                 </td>
-                <td className={verifierCellClass(fromContactCheck.state)} title={fromContactCheck.message ?? undefined}>
+                <td className={verifierCellClass(fromContactCheck.state)} title={wirelistContactTitle(fromContactCheck)}>
                   <input
                     value={row.fromContact}
                     data-row-index={rowIndex}
@@ -923,12 +925,12 @@ export function WirelistGrid({
                     }}
                   />
                 </td>
-                <td className={diameterError ? styles.cellInvalid : undefined} title={diameterError}>
+                <td className={verifierCellClass(partCheck?.state ?? "empty")} title={partCheck?.message ?? undefined}>
                   <input
                     value={row.wirePartNumber}
                     aria-label={`Wire/Patchcord P/N for run ${row.runNumber}`}
-                    aria-invalid={diameterError ? true : undefined}
-                    title={diameterError}
+                    aria-invalid={partCheck?.state === "invalid" ? true : undefined}
+                    title={partCheck?.message ?? undefined}
                     data-row-index={rowIndex}
                     data-cell-key="wirePartNumber"
                     onChange={(event) => updateCell(rowIndex, "wirePartNumber", event.target.value)}
@@ -981,7 +983,7 @@ export function WirelistGrid({
                     }}
                   />
                 </td>
-                <td className={verifierCellClass(toCheck.state)} title={toCheck.message ?? undefined}>
+                <td className={verifierCellClass(toCheck.state)} title={wirelistLocationTitle(toCheck)}>
                   <input
                     value={row.toLocation}
                     data-row-index={rowIndex}
@@ -994,7 +996,7 @@ export function WirelistGrid({
                     }}
                   />
                 </td>
-                <td className={verifierCellClass(toContactCheck.state)} title={toContactCheck.message ?? undefined}>
+                <td className={verifierCellClass(toContactCheck.state)} title={wirelistContactTitle(toContactCheck)}>
                   <input
                     value={row.toContact}
                     data-row-index={rowIndex}

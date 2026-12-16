@@ -702,29 +702,37 @@ export function buildConnectorPositionLookup(
   return lookup;
 }
 
-export function wirelistDiameterError(
+export function verifyWirelistDiameter(
   row: Pick<WirelistRow, "wireComponentId" | "wirePartNumber">,
   wireCatalog: LibraryComponentDto[]
-): string | undefined {
+): WirelistLocationVerification {
   const result = resolveWireDiameter(row, wireCatalog);
+  const fail = (message: string): WirelistLocationVerification => ({ state: "invalid", message: `Fail — ${message}` });
   switch (result.issue) {
     case null:
-      return undefined;
+      return { state: "valid", message: `Pass — Diameter ${result.diameterIn} in` };
     case "undefined-wire":
-      return "No wire or patchcord is defined for this run.";
+      return fail("Diameter unavailable. No wire or patchcord is defined for this run.");
     case "unknown-part":
-      return "Wire or patchcord not found in the Item Database.";
+      return fail("Diameter unavailable. Wire or patchcord not found in the Item Database.");
     case "unknown-code":
-      return `No wire matches patchcord wire code ${result.code}.`;
+      return fail(`Diameter unavailable. No wire matches patchcord wire code ${result.code}.`);
     case "ambiguous-code":
-      return `More than one wire matches patchcord wire code ${result.code}.`;
+      return fail(`Diameter unavailable. More than one wire matches patchcord wire code ${result.code}.`);
     case "missing-diameter":
-      return "The wire has no overall diameter in the Item Database.";
+      return fail("The wire has no overall diameter in the Item Database.");
     case "zero-diameter":
-      return "The wire’s overall diameter is zero in the Item Database.";
+      return fail("Diameter 0 in. Diameter must be greater than zero.");
     case "invalid-diameter":
-      return "The wire’s overall diameter must be a positive number.";
+      return fail("The wire’s overall diameter must be a positive number.");
   }
+}
+
+export function wirelistLocationTitle(check: WirelistLocationVerification): string | undefined {
+  if (check.state === "empty") return undefined;
+  if (check.state === "invalid") return `Fail — ${check.message}\nUnchecked — Position`;
+  const position = check.state === "valid" ? "Pass — Position found" : `Fail — ${check.message}`;
+  return `Pass — Connector found\n${position}`;
 }
 
 export function verifyWirelistLocation(
@@ -806,7 +814,17 @@ function findModuleForLocation(
   ));
 }
 
+const CONTACT_NOT_FOUND = "Contact part number not found";
 const CONTACT_POSITION_MESSAGE = "Contact is not compatible with this position";
+
+export function wirelistContactTitle(check: WirelistLocationVerification): string | undefined {
+  if (check.state === "empty") return undefined;
+  if (check.message === CONTACT_NOT_FOUND) return `Fail — ${CONTACT_NOT_FOUND}\nUnchecked — Compatibility`;
+  const compatibility = check.state === "valid"
+    ? "Pass — Contact is compatible"
+    : `${check.state === "invalid" ? "Fail" : "Unchecked"} — ${check.message}`;
+  return `Pass — Contact part number found\n${compatibility}`;
+}
 
 export function verifyWirelistContact(
   contactValue: string,
@@ -830,7 +848,7 @@ export function verifyWirelistContact(
     (entry) => entry.partNumber.trim().toLowerCase() === trimmedContact.toLowerCase()
   );
   if (!contact) {
-    return { state: "invalid", message: "Contact part number not found" };
+    return { state: "invalid", message: CONTACT_NOT_FOUND };
   }
   const connector = findModuleForLocation(locationValue, connectors);
   const modulePartId = connector?.libraryComponentId?.trim();

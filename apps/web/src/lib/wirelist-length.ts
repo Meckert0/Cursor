@@ -1,8 +1,15 @@
+import { parsePatchcordPartNumber } from "../../../../src/domain/tubing-rules";
 import type { LibraryComponentDto, RevisionDto } from "./api";
 import { cableSectionIdsBetween } from "./bundle-diameter";
 import { normalizeCatalogSide } from "./connector-frames";
 import { partitionSnapshotPaths } from "./path-roles";
-import { parseWirelistLocation, resolveWirelistEndpoint, type WirelistLocationVerification } from "./wirelist-utils";
+import {
+  parseWirelistLocation,
+  resolveWirelistEndpoint,
+  verifyWirelistDiameter,
+  type WirelistLocationVerification,
+  type WirelistRow
+} from "./wirelist-utils";
 
 type Snapshot = RevisionDto["snapshot"];
 type CatalogPart = Pick<LibraryComponentDto, "id" | "partNumber" | "category" | "family" | "side" | "partType">;
@@ -93,7 +100,33 @@ export function buildWireLengthCalculator(
 }
 
 export function verifyWireLength(length: string, estimate: LengthEstimate): WirelistLocationVerification {
-  if (estimate.inches === undefined) return { state: "partial", message: estimate.message };
+  const actual = length.trim() ? `Length ${length.trim()} in` : "Length is blank";
+  if (estimate.inches === undefined) {
+    return { state: "partial", message: `Unchecked — ${actual}. ${estimate.message}` };
+  }
   const matches = length.trim() !== "" && Number(length) === estimate.inches;
-  return { state: matches ? "valid" : "invalid", message: estimate.message };
+  return {
+    state: matches ? "valid" : "invalid",
+    message: `${matches ? "Pass" : "Fail"} — ${actual}. ${estimate.message}`
+  };
+}
+
+export function verifyWireMeasurements(
+  row: Pick<WirelistRow, "wireComponentId" | "wirePartNumber" | "length">,
+  wireCatalog: LibraryComponentDto[],
+  estimate: LengthEstimate
+): { part: WirelistLocationVerification; length?: WirelistLocationVerification } {
+  const diameter = verifyWirelistDiameter(row, wireCatalog);
+  const patchcord = parsePatchcordPartNumber(row.wirePartNumber);
+  if (!patchcord) return { part: diameter, length: verifyWireLength(row.length, estimate) };
+
+  // A patchcord carries its own length. Check both values independently so a
+  // missing diameter never hides a length result, or vice versa.
+  const length = verifyWireLength(String(patchcord.lengthIn), estimate);
+  return {
+    part: {
+      state: diameter.state === "invalid" ? "invalid" : length.state,
+      message: `${diameter.message}\n${length.message}`
+    }
+  };
 }

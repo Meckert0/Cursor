@@ -816,6 +816,7 @@ export function WirelistGrid({
               const measurements = shouldVerify && calculateLength
                 ? verifyWireMeasurements(row, wireOptions, calculateLength(row))
                 : undefined;
+              const awgCheck = measurements?.awg;
               const partCheck = measurements?.part;
               const lengthCheck = measurements?.length;
               const fromCheck = shouldVerify
@@ -912,9 +913,12 @@ export function WirelistGrid({
                     }}
                   />
                 </td>
-                <td>
+                <td className={verifierCellClass(awgCheck?.state ?? "empty")} title={awgCheck?.message ?? undefined}>
                   <input
                     value={row.wireAwg}
+                    aria-label={`Wire AWG for run ${row.runNumber}`}
+                    aria-invalid={awgCheck?.state === "invalid" ? true : undefined}
+                    title={awgCheck?.message ?? undefined}
                     data-row-index={rowIndex}
                     data-cell-key="wireAwg"
                     onChange={(event) => updateCell(rowIndex, "wireAwg", event.target.value)}

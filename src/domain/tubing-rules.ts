@@ -659,12 +659,15 @@ type DiameterPart = { category?: string; attributes?: object | null };
 type WireRun = { wireComponentId?: string; wirePartNumber?: string };
 type WireResolver = (wire: WireRun) => DiameterPart | undefined;
 
+type WireLookupError =
+  | { issue: "undefined-wire" | "unknown-part" }
+  | { issue: "unknown-code" | "ambiguous-code"; code: string };
+
 type WireDiameterResult =
   | { diameterIn: number; issue: null }
-  | { diameterIn: null; issue: "undefined-wire" | "unknown-part" | "missing-diameter" | "zero-diameter" | "invalid-diameter" }
-  | { diameterIn: null; issue: "unknown-code" | "ambiguous-code"; code: string };
+  | { diameterIn: null; issue: "unknown-part" | "missing-diameter" | "zero-diameter" | "invalid-diameter" };
 
-function inspectWireDiameter(part: DiameterPart | undefined): WireDiameterResult {
+export function inspectWireDiameter(part: DiameterPart | undefined): WireDiameterResult {
   if (part?.category !== "wire") {
     return { diameterIn: null, issue: "unknown-part" };
   }
@@ -693,11 +696,10 @@ export function parsePatchcordPartNumber(partNumber?: string) {
 }
 
 /** The wirelist verifier and bundle sizing must resolve the same wire. */
-export function resolveWireDiameter(
+export function resolveWirePart<T extends TubingCatalogPart>(
   wire: WireRun,
-  catalog: readonly TubingCatalogPart[],
-  resolveWire?: WireResolver
-): WireDiameterResult {
+  catalog: readonly T[]
+): { issue: null; part: T; code?: string } | WireLookupError {
   const partNumber = wire.wirePartNumber?.trim().toLowerCase();
   const code = parsePatchcordPartNumber(partNumber)?.wireCode;
   if (code) {
@@ -706,29 +708,36 @@ export function resolveWireDiameter(
       (part) => part.category === "wire" && readAttr(part.attributes, "patchcordCode") === code
     );
     if (matches.length > 1) {
-      return { diameterIn: null, issue: "ambiguous-code", code };
+      return { issue: "ambiguous-code", code };
     }
     if (matches.length === 1) {
-      return inspectWireDiameter(matches[0]);
+      return { issue: null, part: matches[0], code };
     }
   } else {
-    if (resolveWire) {
-      return inspectWireDiameter(resolveWire(wire));
-    }
     const id = wire.wireComponentId?.trim();
     const linked = id && catalog.find((part) => part.id === id);
     if (linked) {
-      return inspectWireDiameter(linked);
+      return linked.category === "wire" ? { issue: null, part: linked } : { issue: "unknown-part" };
     }
   }
   if (!partNumber) {
-    return { diameterIn: null, issue: wire.wireComponentId?.trim() ? "unknown-part" : "undefined-wire" };
+    return { issue: wire.wireComponentId?.trim() ? "unknown-part" : "undefined-wire" };
   }
   const exact = catalog.find((part) => part.category === "wire" && part.partNumber.trim().toLowerCase() === partNumber);
-  if (!exact && code) {
-    return { diameterIn: null, issue: "unknown-code", code };
+  if (exact) return { issue: null, part: exact };
+  return code ? { issue: "unknown-code", code } : { issue: "unknown-part" };
+}
+
+export function resolveWireDiameter(
+  wire: WireRun,
+  catalog: readonly TubingCatalogPart[],
+  resolveWire?: WireResolver
+): WireDiameterResult | (WireLookupError & { diameterIn: null }) {
+  if (resolveWire && !parsePatchcordPartNumber(wire.wirePartNumber)) {
+    return inspectWireDiameter(resolveWire(wire));
   }
-  return inspectWireDiameter(exact);
+  const result = resolveWirePart(wire, catalog);
+  return result.issue === null ? inspectWireDiameter(result.part) : { ...result, diameterIn: null };
 }
 
 export function lookupWireOverallDiameterIn(

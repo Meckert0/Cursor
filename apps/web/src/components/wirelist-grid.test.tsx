@@ -112,6 +112,87 @@ describe("WirelistGrid verifier", () => {
     }
   });
 
+  it("checks the entered AWG against the wire or patchcord code without changing the run", async () => {
+    vi.useFakeTimers();
+    const data = snapshot();
+    data.paths[0] = { ...data.paths[0], wireComponentId: "WIRE-18", wirePartNumber: "7-101489202-024", wireAwg: "18" };
+    const save = vi.fn(async ({ snapshot }: { snapshot: RevisionDto["snapshot"] }) => ({ ok: true, snapshot }));
+    render(
+      <WirelistGrid
+        revisionId="rev-awg"
+        initialSnapshot={data}
+        initialSnapshotHash="hash"
+        wireCatalog={[
+          wire("WIRE-18", { awg: "18", overallDia: 0.074 }),
+          wire("133025", { awg: "22", patchcordCode: "489", overallDia: 0.112 }),
+          wire("038037", { awg: "22 AWG", patchcordCode: "022", overallDia: 0 }),
+          wire("036600", { cableDesignation: "RG-316", patchcordCode: "116" }),
+          wire("UNKNOWN-GAUGE", { overallDia: 0.056 }),
+          wire("DUP-A", { awg: "20", patchcordCode: "999" }),
+          wire("DUP-B", { awg: "22", patchcordCode: "999" })
+        ]}
+        connectorCatalog={[]}
+        importWirelistAction={async () => ({ ok: false })}
+        exportWirelistAction={async () => ({ ok: false })}
+        saveWirelistAction={save}
+      />
+    );
+    const awg = screen.getByLabelText("Wire AWG for run 1");
+    const cell = awg.closest("td")!;
+    const part = screen.getByLabelText("Wire/Patchcord P/N for run 1");
+    const toggle = screen.getByRole("switch");
+    expect(cell).not.toHaveAttribute("title");
+    fireEvent.click(toggle);
+    expect(cell).toHaveClass(styles.cellInvalid);
+    expect(awg).toHaveAttribute("aria-invalid", "true");
+    expect(awg).toHaveAccessibleDescription(/Fail — Wire AWG is 18. Expected 22 for wire 133025 .*wire code 489/);
+    expect(awg).toHaveValue("18");
+    expect(screen.getByLabelText("Wire AWG for run 2").closest("td")).not.toHaveAttribute("title");
+    await act(() => vi.advanceTimersByTimeAsync(1000));
+    expect(save).not.toHaveBeenCalled();
+
+    for (const value of ["22", "22 AWG", " awg 22 "]) {
+      fireEvent.change(awg, { target: { value } });
+      expect(cell).toHaveClass(styles.cellValid);
+      expect(awg).toHaveAccessibleDescription(/Pass — Wire AWG/);
+      expect(awg).not.toHaveAttribute("aria-invalid");
+    }
+    fireEvent.change(part, { target: { value: "(7-101022202-024)" } });
+    expect(cell).toHaveClass(styles.cellValid);
+    expect(part).toHaveAccessibleDescription(/Fail — Diameter 0 in/);
+    fireEvent.change(part, { target: { value: "wire-18" } });
+    expect(cell).toHaveClass(styles.cellInvalid);
+    expect(cell.title).toContain("Expected 18 for wire WIRE-18");
+    fireEvent.change(awg, { target: { value: "" } });
+    expect(cell).toHaveClass(styles.cellInvalid);
+    expect(cell.title).toContain("Wire AWG is blank");
+    fireEvent.change(awg, { target: { value: "18" } });
+    expect(cell).toHaveClass(styles.cellValid);
+
+    for (const [value, reason] of [
+      ["UNKNOWN-GAUGE", /No AWG or cable designation/],
+      ["MISSING", /not found/],
+      ["7-101998202-024", /No wire matches patchcord wire code 998/],
+      ["7-101999202-024", /More than one wire matches patchcord wire code 999/]
+    ] as const) {
+      fireEvent.change(part, { target: { value } });
+      expect(cell).toHaveClass(styles.cellPartial);
+      expect(awg).toHaveAccessibleDescription(reason);
+      expect(awg).not.toHaveAttribute("aria-invalid");
+    }
+    fireEvent.change(part, { target: { value: "7-101116202-024" } });
+    expect(cell).toHaveClass(styles.cellInvalid);
+    expect(cell.title).toContain("Expected RG-316");
+    fireEvent.change(awg, { target: { value: "rg316" } });
+    expect(cell).toHaveClass(styles.cellValid);
+    fireEvent.click(toggle);
+    expect(cell.className).toBe("");
+    expect(cell).not.toHaveAttribute("title");
+    expect(awg).not.toHaveAttribute("title");
+    await act(() => vi.advanceTimersByTimeAsync(1000));
+    expect(save.mock.calls[0][0].snapshot.paths[0].wireAwg).toBe("rg316");
+  });
+
   it("checks the patchcord part number and flags duplicate Length entries without changing them", async () => {
     vi.useFakeTimers();
     const data = snapshot();

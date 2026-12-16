@@ -1,4 +1,5 @@
-import { parsePatchcordPartNumber, resolveWireDiameter } from "../../../../src/domain/tubing-rules";
+import { inspectWireDiameter, parsePatchcordPartNumber, resolveWirePart } from "../../../../src/domain/tubing-rules";
+import { isWireGauge } from "../../../../src/domain/catalog-attributes";
 import { compatibilityStatus } from "../../../../src/domain/compatibility-rules";
 import { isSimHost } from "./sim-modules";
 import type { LibraryComponentDto, RevisionDto, SimInsertAssignmentDto } from "./api";
@@ -709,29 +710,66 @@ export function buildConnectorPositionLookup(
   return lookup;
 }
 
-export function verifyWirelistDiameter(
-  row: Pick<WirelistRow, "wireComponentId" | "wirePartNumber">,
-  wireCatalog: LibraryComponentDto[]
-): WirelistLocationVerification {
-  const result = resolveWireDiameter(row, wireCatalog);
+function normalizeWireGauge(value: string): string {
+  const text = value.trim().toUpperCase();
+  const gauge = text.replace(/^AWG\s*|\s*AWG$/g, "");
+  if (!isWireGauge(gauge)) return text.replace(/^RG[ -]+(?=\d)/, "RG");
+  // Zero gauges are distinct sizes (0, 00, 000, 0000).
+  if (/^0{1,4}$/.test(gauge)) return `${gauge.length}/0`;
+  return gauge.includes("/") ? gauge : String(Number(gauge));
+}
+
+function verifyWireAwg(value: string, wire: LibraryComponentDto, code?: string): WirelistLocationVerification {
+  const source = `wire ${wire.partNumber}${code ? ` (patchcord wire code ${code})` : ""}`;
+  const expected = String(wire.attributes?.awg ?? "").trim() || String(wire.attributes?.cableDesignation ?? "").trim();
+  if (!expected) {
+    return { state: "partial", message: `Unchecked — No AWG or cable designation is listed for ${source} in the Item Database.` };
+  }
+  const matches = normalizeWireGauge(value) === normalizeWireGauge(expected);
+  const actual = value.trim() ? `Wire AWG is ${value.trim()}` : "Wire AWG is blank";
+  return {
+    state: matches ? "valid" : "invalid",
+    message: `${matches ? "Pass" : "Fail"} — ${actual}. Expected ${expected} for ${source}.`
+  };
+}
+
+function verifyWirelistDiameter(wire: LibraryComponentDto): WirelistLocationVerification {
+  const result = inspectWireDiameter(wire);
   const fail = (message: string): WirelistLocationVerification => ({ state: "invalid", message: `Fail — ${message}` });
   switch (result.issue) {
     case null:
       return { state: "valid", message: `Pass — Diameter ${result.diameterIn} in` };
-    case "undefined-wire":
-      return fail("Diameter unavailable. No wire or patchcord is defined for this run.");
     case "unknown-part":
       return fail("Diameter unavailable. Wire or patchcord not found in the Item Database.");
-    case "unknown-code":
-      return fail(`Diameter unavailable. No wire matches patchcord wire code ${result.code}.`);
-    case "ambiguous-code":
-      return fail(`Diameter unavailable. More than one wire matches patchcord wire code ${result.code}.`);
     case "missing-diameter":
       return fail("The wire has no overall diameter in the Item Database.");
     case "zero-diameter":
       return fail("Diameter 0 in. Diameter must be greater than zero.");
     case "invalid-diameter":
       return fail("The wire’s overall diameter must be a positive number.");
+  }
+}
+
+export function verifyWirelistWire(
+  row: Pick<WirelistRow, "wireComponentId" | "wirePartNumber" | "wireAwg">,
+  wireCatalog: LibraryComponentDto[]
+): { diameter: WirelistLocationVerification; awg: WirelistLocationVerification } {
+  const result = resolveWirePart(row, wireCatalog);
+  const unavailable = (reason: string) => ({
+    diameter: { state: "invalid" as const, message: `Fail — Diameter unavailable. ${reason}` },
+    awg: { state: "partial" as const, message: `Unchecked — Cannot verify AWG. ${reason}` }
+  });
+  switch (result.issue) {
+    case null:
+      return { diameter: verifyWirelistDiameter(result.part), awg: verifyWireAwg(row.wireAwg, result.part, result.code) };
+    case "undefined-wire":
+      return unavailable("No wire or patchcord is defined for this run.");
+    case "unknown-part":
+      return unavailable("Wire or patchcord not found in the Item Database.");
+    case "unknown-code":
+      return unavailable(`No wire matches patchcord wire code ${result.code}.`);
+    case "ambiguous-code":
+      return unavailable(`More than one wire matches patchcord wire code ${result.code}.`);
   }
 }
 

@@ -7,7 +7,7 @@ import {
   parseWirelistLength,
   parseWirelistLocation,
   resolveWirelistEndpoint,
-  verifyWirelistDiameter,
+  verifyWirelistWire,
   type WirelistLocationVerification,
   type WirelistRow
 } from "./wirelist-utils";
@@ -113,18 +113,19 @@ export function verifyWireLength(length: string, estimate: LengthEstimate): Wire
 }
 
 export function verifyWireMeasurements(
-  row: Pick<WirelistRow, "wireComponentId" | "wirePartNumber" | "length">,
+  row: Pick<WirelistRow, "wireComponentId" | "wirePartNumber" | "wireAwg" | "length">,
   wireCatalog: LibraryComponentDto[],
   estimate: LengthEstimate
-): { part: WirelistLocationVerification; length?: WirelistLocationVerification } {
-  const diameter = verifyWirelistDiameter(row, wireCatalog);
+): { part: WirelistLocationVerification; awg: WirelistLocationVerification; length?: WirelistLocationVerification } {
   const patchcord = parsePatchcordPartNumber(row.wirePartNumber);
-  if (!patchcord) return { part: diameter, length: verifyWireLength(row.length, estimate) };
+  const { diameter, awg } = verifyWirelistWire(row, wireCatalog);
+  if (!patchcord) return { part: diameter, awg, length: verifyWireLength(row.length, estimate) };
 
   // A patchcord carries its own length. Check both values independently so a
   // missing diameter never hides a length result, or vice versa.
   const length = verifyWireLength(String(patchcord.lengthIn), estimate);
   return {
+    awg,
     part: {
       state: diameter.state === "invalid" ? "invalid" : length.state,
       message: `${diameter.message}\n${length.message}`

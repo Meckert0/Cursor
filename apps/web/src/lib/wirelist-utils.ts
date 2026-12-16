@@ -1,4 +1,4 @@
-import { resolveWireDiameter } from "../../../../src/domain/tubing-rules";
+import { parsePatchcordPartNumber, resolveWireDiameter } from "../../../../src/domain/tubing-rules";
 import { compatibilityStatus } from "../../../../src/domain/compatibility-rules";
 import { isSimHost } from "./sim-modules";
 import type { LibraryComponentDto, RevisionDto, SimInsertAssignmentDto } from "./api";
@@ -344,6 +344,11 @@ function getValue(
   return key ? toStringValue(record[key]) : "";
 }
 
+export function parseWirelistLength(value: string): number | undefined {
+  const inches = Number(value);
+  return value.trim() && Number.isFinite(inches) ? inches : undefined;
+}
+
 export function snapshotToWirelistRows(snapshot: RevisionDto["snapshot"]): WirelistRow[] {
   const { wireRunPaths } = partitionSnapshotPaths(snapshot.paths, snapshot.pinMappings);
 
@@ -355,7 +360,7 @@ export function snapshotToWirelistRows(snapshot: RevisionDto["snapshot"]): Wirel
     fromSignalDescription: path.fromSignalDescription ?? "",
     wireAwg: path.wireAwg ?? "",
     wirePartNumber: path.wirePartNumber ?? "",
-    length: typeof path.length === "number" ? String(path.length) : "",
+    length: typeof path.length === "number" ? String(path.length) : (path.wireLengthText ?? ""),
     wireColor: path.wireColor ?? "",
     wireGroup: path.wireGroup ?? "",
     toLocation: path.toLocation ?? "",
@@ -438,8 +443,7 @@ export function wirelistRowsToSnapshot(
     const replacedPath = wireRunPathById.get(pathId);
     const fromContact = row.fromContact.trim();
     const toContact = row.toContact.trim();
-    const parsedLength = Number(row.length);
-    const hasNumericLength = row.length.trim().length > 0 && Number.isFinite(parsedLength);
+    const parsedLength = parseWirelistLength(row.length);
     const fromEndpoint = resolveWirelistEndpoint(row.fromLocation, baseline, connectorCatalog);
     const toEndpoint = resolveWirelistEndpoint(row.toLocation, baseline, connectorCatalog);
 
@@ -472,7 +476,10 @@ export function wirelistRowsToSnapshot(
         ? replacedPath.toConnectorId : toEndpoint.nodeId,
       pathType: "wire",
       wirelistManaged: true,
-      length: hasNumericLength ? parsedLength : undefined,
+      length: parsedLength,
+      // Preserve patchcord placeholders without treating them as measured wire.
+      wireLengthText: parsedLength === undefined && row.length.trim() && parsePatchcordPartNumber(row.wirePartNumber)
+        ? row.length : undefined,
       sleeving: row.sleeving !== "none" ? row.sleeving : (replacedPath?.sleeving ?? row.sleeving),
       wireComponentId: row.wireComponentId || undefined,
       fromContact: fromContact || undefined,

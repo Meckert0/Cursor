@@ -150,17 +150,20 @@ describe("WirelistGrid verifier", () => {
     expect(length.closest("td")?.className).toBe("");
     expect(length).not.toHaveAttribute("aria-invalid");
 
-    for (const value of ["18", "0"]) {
+    for (const value of ["18", "0", " 12.5 "]) {
       fireEvent.change(length, { target: { value } });
       expect(length.closest("td")).toHaveClass(styles.cellInvalid);
       expect(length).toHaveAttribute("aria-invalid", "true");
       expect(length).toHaveAccessibleDescription(/Fail — Duplicate info/);
       expect(cell).toHaveClass(styles.cellValid);
     }
-    fireEvent.change(length, { target: { value: "" } });
-    expect(length.closest("td")).not.toHaveClass(styles.cellInvalid);
-    expect(length).not.toHaveAttribute("title");
-    expect(length).not.toHaveAttribute("aria-invalid");
+    for (const value of ["", "  ", "N/A", "18 in", "see P/N", "-"]) {
+      fireEvent.change(length, { target: { value } });
+      expect(length.closest("td")).not.toHaveClass(styles.cellInvalid);
+      expect(length).not.toHaveAttribute("title");
+      expect(length).not.toHaveAttribute("aria-invalid");
+      expect(cell).toHaveClass(styles.cellValid);
+    }
 
     fireEvent.change(part, { target: { value: "7-101022202-012" } });
     expect(cell).toHaveClass(styles.cellInvalid);
@@ -168,6 +171,8 @@ describe("WirelistGrid verifier", () => {
     expect(cell.title).toMatch(/Pass — Diameter 0.056 in\nFail — Length 12 in. Expected 18 in/);
     await act(() => vi.advanceTimersByTimeAsync(1000));
     expect(save.mock.calls[0][0].snapshot.paths[1].length).toBeUndefined();
+    expect(save.mock.calls[0][0].snapshot.paths[1].wireLengthText).toBe("-");
+    expect(length).toHaveValue("-");
 
     fireEvent.change(length, { target: { value: "99" } });
     fireEvent.change(part, { target: { value: "7-101023202-018" } });
@@ -182,6 +187,7 @@ describe("WirelistGrid verifier", () => {
     expect(length.closest("td")?.title).toMatch(/Duplicate info/);
     await act(() => vi.advanceTimersByTimeAsync(1000));
     expect(save.mock.calls[1][0].snapshot.paths[1].length).toBe(99);
+    expect(save.mock.calls[1][0].snapshot.paths[1].wireLengthText).toBeUndefined();
 
     fireEvent.click(toggle);
     expect(cell).not.toHaveAttribute("title");

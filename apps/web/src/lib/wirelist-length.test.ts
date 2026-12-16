@@ -92,6 +92,20 @@ describe("canvas wire lengths in inches", () => {
     expect(exported.map(record => record["Length (in)"])).toEqual(["1", ""]);
   });
 
+  it("preserves patchcord placeholders when reloading and exporting without assigning numeric lengths", () => {
+    const snapshot = harness();
+    const rows = snapshotToWirelistRows(snapshot);
+    rows[0].wirePartNumber = "7-101022202-018";
+    for (const value of ["-", "N/A", "18 in", ""]) {
+      rows[0].length = value;
+      const saved = wirelistRowsToSnapshot(snapshot, rows);
+      const reloaded = snapshotToWirelistRows(saved);
+      expect(saved.paths[3].length).toBeUndefined();
+      expect(reloaded[0].length).toBe(value);
+      expect(wirelistRowsToTemplateRecords(reloaded)[0]["Length (in)"]).toBe(value);
+    }
+  });
+
   it("keeps entered, previously calculated and blank lengths through rerouting and disconnection", () => {
     const snapshot = harness();
     snapshot.paths.push({ ...run, id: "previous", length: 22.3, lengthFromCanvas: true });

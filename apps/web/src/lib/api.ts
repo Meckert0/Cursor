@@ -317,6 +317,7 @@ export interface RevisionDto {
       pathType: string;
       wirelistManaged?: boolean;
       lengthFromCanvas?: boolean;
+      wireLengthText?: string;
       length?: number;
       sleeving?: "none" | "expandable_sleeving" | "wire_braid_under_expandable_sleeving";
       wireComponentId?: string;

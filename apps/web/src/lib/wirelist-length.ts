@@ -4,6 +4,7 @@ import { cableSectionIdsBetween } from "./bundle-diameter";
 import { normalizeCatalogSide } from "./connector-frames";
 import { partitionSnapshotPaths } from "./path-roles";
 import {
+  parseWirelistLength,
   parseWirelistLocation,
   resolveWirelistEndpoint,
   verifyWirelistDiameter,
@@ -128,7 +129,7 @@ export function verifyWireMeasurements(
       state: diameter.state === "invalid" ? "invalid" : length.state,
       message: `${diameter.message}\n${length.message}`
     },
-    length: row.length.trim()
+    length: parseWirelistLength(row.length) !== undefined
       ? { state: "invalid", message: "Fail — Duplicate info. The patchcord part number already includes the length." }
       : undefined
   };

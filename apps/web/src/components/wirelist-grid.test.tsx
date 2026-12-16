@@ -112,7 +112,7 @@ describe("WirelistGrid verifier", () => {
     }
   });
 
-  it("checks both patchcord measurements on the part cell and never uses or changes Length", async () => {
+  it("checks the patchcord part number and flags duplicate Length entries without changing them", async () => {
     vi.useFakeTimers();
     const data = snapshot();
     data.connectors.push({ id: "c2", reference: "J2", pins: [{ id: "1", number: "1" }] });
@@ -150,6 +150,18 @@ describe("WirelistGrid verifier", () => {
     expect(length.closest("td")?.className).toBe("");
     expect(length).not.toHaveAttribute("aria-invalid");
 
+    for (const value of ["18", "0"]) {
+      fireEvent.change(length, { target: { value } });
+      expect(length.closest("td")).toHaveClass(styles.cellInvalid);
+      expect(length).toHaveAttribute("aria-invalid", "true");
+      expect(length).toHaveAccessibleDescription(/Fail — Duplicate info/);
+      expect(cell).toHaveClass(styles.cellValid);
+    }
+    fireEvent.change(length, { target: { value: "" } });
+    expect(length.closest("td")).not.toHaveClass(styles.cellInvalid);
+    expect(length).not.toHaveAttribute("title");
+    expect(length).not.toHaveAttribute("aria-invalid");
+
     fireEvent.change(part, { target: { value: "7-101022202-012" } });
     expect(cell).toHaveClass(styles.cellInvalid);
     expect(part).toHaveAttribute("aria-invalid", "true");
@@ -166,14 +178,19 @@ describe("WirelistGrid verifier", () => {
     fireEvent.change(part, { target: { value: "(7-101022202-018)" } });
     expect(cell).toHaveClass(styles.cellValid);
     expect(length).toHaveValue("99");
-    expect(length.closest("td")).not.toHaveAttribute("title");
+    expect(length.closest("td")).toHaveClass(styles.cellInvalid);
+    expect(length.closest("td")?.title).toMatch(/Duplicate info/);
     await act(() => vi.advanceTimersByTimeAsync(1000));
     expect(save.mock.calls[1][0].snapshot.paths[1].length).toBe(99);
 
     fireEvent.click(toggle);
     expect(cell).not.toHaveAttribute("title");
     expect(cell).not.toHaveClass(styles.cellValid);
+    expect(length.closest("td")).not.toHaveClass(styles.cellInvalid);
+    expect(length).not.toHaveAttribute("title");
+    expect(length).toHaveValue("99");
     fireEvent.click(toggle);
+    expect(length.closest("td")).toHaveClass(styles.cellInvalid);
     fireEvent.change(part, { target: { value: "GOOD" } });
     expect(cell.title).toBe("Pass — Diameter 0.056 in");
     expect(length.closest("td")).toHaveClass(styles.cellInvalid);

@@ -127,6 +127,9 @@ export function verifyWireMeasurements(
     part: {
       state: diameter.state === "invalid" ? "invalid" : length.state,
       message: `${diameter.message}\n${length.message}`
-    }
+    },
+    length: row.length.trim()
+      ? { state: "invalid", message: "Fail — Duplicate info. The patchcord part number already includes the length." }
+      : undefined
   };
 }

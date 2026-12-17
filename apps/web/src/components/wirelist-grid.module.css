@@ -201,6 +201,8 @@
 }
 
 .table {
+  --cell-padding-y: calc(6px * var(--wirelist-zoom));
+  --input-padding-y: calc(4px * var(--wirelist-zoom));
   width: 100%;
   border-collapse: collapse;
   table-layout: fixed;
@@ -211,7 +213,7 @@
 .table th,
 .table td {
   border: 1px solid var(--wirelist-grid-line);
-  padding: calc(6px * var(--wirelist-zoom)) calc(8px * var(--wirelist-zoom));
+  padding: var(--cell-padding-y) calc(8px * var(--wirelist-zoom));
   text-align: left;
   vertical-align: top;
   overflow: hidden;
@@ -225,12 +227,18 @@
   color: #fff;
 }
 
+.assistInstructionRow {
+  /* A normal row spans one line, both sets of padding, two input borders and one collapsed grid line. */
+  --entry-height: calc(1lh + 2 * (var(--cell-padding-y) + var(--input-padding-y)) + 3px);
+  height: calc(0.75 * var(--entry-height));
+}
+
 .table .assistInstructionRow td {
   background: #e5e7eb;
   color: #4b5563;
-  padding: calc(2px * var(--wirelist-zoom)) calc(4px * var(--wirelist-zoom));
+  padding: 0 2px;
   font-size: calc(11px * var(--wirelist-zoom));
-  line-height: 1.25;
+  line-height: 1.1;
   text-align: center;
   vertical-align: middle;
   overflow-wrap: anywhere;
@@ -263,7 +271,7 @@
   width: 100%;
   border: 1px solid transparent;
   border-radius: 0;
-  padding: calc(4px * var(--wirelist-zoom)) calc(6px * var(--wirelist-zoom));
+  padding: var(--input-padding-y) calc(6px * var(--wirelist-zoom));
   font: inherit;
   background: transparent;
   color: inherit;

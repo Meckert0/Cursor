@@ -54,12 +54,16 @@ test("User Assist builds a verified patchcord and remembers assisted fields acro
   const preference = page.getByRole("button", { name: "AWG preference" });
   await assist.click();
   const table = field("wireAwg").locator("xpath=ancestor::table");
-  const entryHeight = await field("wireAwg").locator("..").evaluate(cell => cell.getBoundingClientRect().height);
-  for (const section of ["thead", "tfoot"]) {
-    const hint = table.locator(section).getByText("Auto · Largest");
-    await expect(hint).toHaveCSS("background-color", "rgb(229, 231, 235)");
-    expect(await hint.evaluate(cell => cell.getBoundingClientRect().height)).toBeLessThan(entryHeight);
-  }
+  const checkHints = async (label: string) => {
+    const entryHeight = await field("wireAwg").locator("..").evaluate(cell => cell.getBoundingClientRect().height);
+    for (const section of ["thead", "tfoot"]) {
+      const hint = table.locator(section).getByText(label, { exact: true });
+      await expect(hint).toHaveCSS("background-color", "rgb(229, 231, 235)");
+      const height = await hint.evaluate(cell => cell.getBoundingClientRect().height);
+      expect(Math.abs(height - entryHeight * 0.75)).toBeLessThan(1);
+    }
+  };
+  await checkHints("Largest selected");
   await expect(field("wireAwg").locator("..")).toHaveCSS("background-color", "rgb(233, 234, 237)");
   await field("fromLocation").fill("J1 - 1");
   await field("toLocation").fill("J2 - 1");
@@ -95,6 +99,10 @@ test("User Assist builds a verified patchcord and remembers assisted fields acro
     }
   }
   await page.getByRole("radio", { name: /Smallest compatible/ }).check();
+  await checkHints("Smallest selected");
+  await page.getByRole("button", { name: "Zoom in" }).click();
+  await checkHints("Smallest selected");
+  await page.getByRole("button", { name: "Zoom out" }).click();
   await expect(field("wireAwg")).toHaveValue("20");
   await expect(page.getByTestId("wirelist-save-status")).toContainText("Saved at", { timeout: 15000 });
   const bom = await (await apiAsPageUser(page, revisionPath + "/bom")).json();

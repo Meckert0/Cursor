@@ -1015,7 +1015,8 @@ test("revision snapshot patch updates wirelist data", async () => {
               pathType: "wire",
               wirelistManaged: true,
               wirePartNumber: "7-101022202-018",
-              wireLengthText: "-"
+              wireLengthText: "-",
+              assistedFields: ["wirePartNumber", "length"]
             }
           ],
           pinMappings: [],
@@ -1028,7 +1029,7 @@ test("revision snapshot patch updates wirelist data", async () => {
     const patched = patchResponse.json() as {
       snapshotHash: string;
       snapshot: {
-        paths: Array<{ wireName?: string; length?: number; wireLengthText?: string; sleeving?: string; wireComponentId?: string }>;
+        paths: Array<{ wireName?: string; length?: number; wireLengthText?: string; assistedFields?: string[]; sleeving?: string; wireComponentId?: string }>;
       };
     };
     assert.ok(patched.snapshotHash);
@@ -1036,6 +1037,7 @@ test("revision snapshot patch updates wirelist data", async () => {
     assert.equal(patched.snapshot.paths[0]?.wireName, "wireA");
     assert.equal(patched.snapshot.paths[0]?.length, 12.5);
     assert.equal(patched.snapshot.paths[1]?.wireLengthText, "-");
+    assert.deepEqual(patched.snapshot.paths[1]?.assistedFields, ["wirePartNumber", "length"]);
     assert.equal(patched.snapshot.paths[1]?.length, undefined);
     assert.equal(patched.snapshot.paths[0]?.sleeving, "expandable_sleeving");
     assert.equal(patched.snapshot.paths[0]?.wireComponentId, "cmp-wire-001");

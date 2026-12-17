@@ -1,4 +1,4 @@
-import { normalizeWireAttributes } from "./catalog-attributes.js";
+import { normalizeWireAttributes } from "./catalog-attributes.ts";
 import type {
   ContactAttributes,
   ModuleAttributes,
@@ -82,14 +82,27 @@ export function familyAccepted(family: string | undefined, acceptedFamilies: str
   return acceptedFamilies.some((entry) => entry.trim().toLowerCase() === normalized);
 }
 
+export function wireConstruction(wire: Pick<WireAttributes, "construction" | "wireType" | "cableDesignation" | "numberOfConductors">) {
+  const type = (wire.construction || wire.wireType || "").toLowerCase().replace(/[\s_\/-]/g, "");
+  if (["shieldedtwistedpair", "stp"].includes(type)) return "ST/P";
+  if (["twistedpair", "tp"].includes(type)) return "T/P";
+  if (type.includes("coax") || /^RG/i.test(wire.cableDesignation ?? "")) return "coax";
+  if (type.includes("twinax")) return "twinax";
+  if (wire.cableDesignation || (wire.numberOfConductors ?? 1) > 1) return "other";
+  return "single";
+}
+
 /** A profile match is dimensional evidence; explicit approvals remain relationships. */
 export function contactWireFit(contact: LibraryCompatibility, rawWire: WireAttributes, family?: string, gaugeOverride?: string): "fits" | "incompatible" | "unknown" {
   const wire = normalizeWireAttributes(rawWire);
   const normalize = (value: string) => value.toUpperCase().replace(/AWG|[\s-]/g, "");
   let unknown = false;
   const gauge = gaugeOverride ?? wire.awg;
+  const kind = wireConstruction(wire);
   if (contact.acceptedGauges?.length) {
     const candidates = [gauge, wire.cableDesignation].filter((value): value is string => !!value).map(normalize);
+    // A gauge with a pair suffix is a construction requirement, not just a number.
+    if (gauge && (kind === "T/P" || kind === "ST/P")) candidates.push(normalize(gauge + kind));
     if (!candidates.length) unknown = true;
     else if (!contact.acceptedGauges.some(accepted => candidates.includes(normalize(accepted)))) return "incompatible";
   } else if (contact.acceptedAwgMin !== undefined || contact.acceptedAwgMax !== undefined) {
@@ -103,6 +116,7 @@ export function contactWireFit(contact: LibraryCompatibility, rawWire: WireAttri
   }
   const interfaceType = (contact.wireInterface ?? "").toLowerCase().replace(/[\s_-]/g, "");
   const construction = (wire.construction ?? wire.wireType ?? "").toLowerCase().replace(/[\s_-]/g, "");
+  if (interfaceType.includes("shieldedtwistedpair") && kind !== "ST/P" && kind !== "twinax") return "incompatible";
   if (["wire", "singlewire", "discretewire"].includes(interfaceType) && (construction.includes("coax") || construction.includes("twinax") || /^RG/i.test(wire.cableDesignation ?? ""))) return "incompatible";
   if (["coax", "coaxial", "twinax"].includes(interfaceType)) {
     if (!construction && !wire.cableDesignation) unknown = true;

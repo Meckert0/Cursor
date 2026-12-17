@@ -46,6 +46,86 @@ const wire = (partNumber: string, attributes: LibraryComponentDto["attributes"])
   createdByUserId: "test", createdAt: "", lastEditedByUserId: "test", lastEditedAt: "", updatedAt: ""
 });
 
+describe("Wirelist User Assist controls", () => {
+  it("only completes edited rows, keeps overrides, and saves a whole paste as one undo step", async () => {
+    vi.useFakeTimers();
+    const data = snapshot();
+    data.connectors[0].libraryComponentId = "ita";
+    data.connectors.push({ id: "c2", reference: "J2", partNumber: "MOD-2", libraryComponentId: "receiver", pins: [{ id: "1", number: "1" }] });
+    data.paths[0].toLocation = "J2 - 1";
+    data.paths.push({ id: "section", fromConnectorId: "c1", toConnectorId: "c2", pathType: "cable", length: 12 });
+    const save = vi.fn(async ({ snapshot }: { snapshot: RevisionDto["snapshot"] }) => ({ ok: true, snapshot }));
+    const props = {
+      revisionId: "assist", initialSnapshot: data, initialSnapshotHash: "hash",
+      wireCatalog: [
+        wire("021310", { awg: "20", color: "White", patchcordCode: "920", overallDia: 0.062 }),
+        wire("021800", { awg: "24", color: "White", patchcordCode: "924", overallDia: 0.049 })
+      ],
+      connectorCatalog: [],
+      contactCatalog: ["103", "104"].map(code => ({
+        ...wire("C-" + code, { contactCode: code, acceptedGauges: ["20", "24"] }), category: "contact" as const
+      })),
+      moduleContactCompat: [
+        { modulePartId: "ita", contactPartId: "C-103", status: "allowed" as const },
+        { modulePartId: "receiver", contactPartId: "C-104", status: "allowed" as const }
+      ],
+      importWirelistAction: async () => ({ ok: false }), exportWirelistAction: async () => ({ ok: false }),
+      saveWirelistAction: save
+    };
+    const view = render(<WirelistGrid {...props} />);
+    const toggle = screen.getByRole("switch", { name: "User Assist" });
+    const first = screen.getByLabelText("Wire/Patchcord P/N for run 1");
+    const field = (key: string, index = 0) => document.querySelectorAll<HTMLInputElement>('[data-cell-key="' + key + '"]')[index];
+    expect(toggle).not.toBeChecked();
+    fireEvent.click(toggle);
+    expect(first).toHaveValue("");
+    expect(first.closest("tr")?.querySelectorAll("." + styles.cellAssisted)).toHaveLength(6);
+    await act(() => vi.advanceTimersByTimeAsync(900));
+    expect(save).not.toHaveBeenCalled();
+
+    fireEvent.change(field("toLocation"), { target: { value: "J2-1" } });
+    expect(first.getAttribute("title")).toBeNull();
+    expect(first).toHaveValue("7-103920104-012");
+    expect(field("fromContact")).toHaveValue("(C-103)");
+    expect(field("length")).toHaveValue("-");
+    fireEvent.click(screen.getByRole("switch", { name: "Verifier Toggle" }));
+    expect(first.closest("td")).toHaveClass(styles.cellValid);
+    expect(field("toContact").closest("td")).toHaveClass(styles.cellValid);
+    fireEvent.change(field("wireAwg"), { target: { value: "24 AWG" } });
+    expect(first).toHaveValue("7-103924104-012");
+    fireEvent.change(field("fromLocation"), { target: { value: "J1-1" } });
+    expect(field("wireAwg")).toHaveValue("24 AWG");
+
+    fireEvent.click(screen.getByRole("button", { name: "AWG preference" }));
+    expect(screen.getByRole("radio", { name: /Largest/ })).toBeChecked();
+    fireEvent.click(screen.getByRole("radio", { name: /Smallest/ }));
+    expect(window.localStorage.getItem("wirelist-awg-preference")).toBe("smallest");
+    fireEvent.paste(field("fromLocation", 1), { clipboardData: { getData: () => [
+      ["J1-1", "", "", "", "", "", "", "", "J2-1"],
+      ["J1-1", "", "", "20", "", "", "", "", "J2-1"]
+    ].map(line => line.join("\t")).join("\n") } });
+    expect(field("wirePartNumber", 1)).toHaveValue("7-103924104-012");
+    expect(field("wirePartNumber", 2)).toHaveValue("7-103920104-012");
+    fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+    expect(field("wirePartNumber", 1)).toHaveValue("");
+    expect(field("wirePartNumber", 2)).toBeUndefined();
+    fireEvent.click(screen.getByRole("button", { name: "Redo" }));
+    fireEvent.click(toggle);
+    expect(field("wirePartNumber", 2)).toHaveValue("7-103920104-012");
+    await act(() => vi.advanceTimersByTimeAsync(1000));
+    expect(save).toHaveBeenCalledOnce();
+    const saved = save.mock.calls[0][0].snapshot;
+    expect(saved.paths[1].assistedFields).not.toContain("wireAwg");
+    expect(saved.paths[1].wireLengthText).toBe("-");
+    view.unmount();
+    render(<WirelistGrid {...props} initialSnapshot={saved} />);
+    expect(screen.getByRole("switch", { name: "User Assist" })).not.toBeChecked();
+    fireEvent.click(screen.getByRole("button", { name: "AWG preference" }));
+    expect(screen.getByRole("radio", { name: /Smallest/ })).toBeChecked();
+    expect(field("wireAwg")).toHaveValue("24 AWG");
+  });
+});
+
 describe("WirelistGrid verifier", () => {
   it("explains wire diameter errors only on real runs while enabled and still autosaves", async () => {
     vi.useFakeTimers();
@@ -69,7 +149,7 @@ describe("WirelistGrid verifier", () => {
     );
     const [input, draft] = document.querySelectorAll<HTMLInputElement>('[data-cell-key="wirePartNumber"]');
     const cell = input.closest("td");
-    const toggle = screen.getByRole("switch");
+    const toggle = screen.getByRole("switch", { name: "Verifier Toggle" });
     expect(cell).not.toHaveAttribute("title");
     fireEvent.click(toggle);
     expect(cell).toHaveClass(styles.cellInvalid);
@@ -140,7 +220,7 @@ describe("WirelistGrid verifier", () => {
     const awg = screen.getByLabelText("Wire AWG for run 1");
     const cell = awg.closest("td")!;
     const part = screen.getByLabelText("Wire/Patchcord P/N for run 1");
-    const toggle = screen.getByRole("switch");
+    const toggle = screen.getByRole("switch", { name: "Verifier Toggle" });
     expect(cell).not.toHaveAttribute("title");
     fireEvent.click(toggle);
     expect(cell).toHaveClass(styles.cellInvalid);
@@ -218,7 +298,7 @@ describe("WirelistGrid verifier", () => {
     const part = screen.getByLabelText("Wire/Patchcord P/N for run 1");
     const length = screen.getByLabelText("Length (in) for run 1");
     const cell = part.closest("td")!;
-    const toggle = screen.getByRole("switch");
+    const toggle = screen.getByRole("switch", { name: "Verifier Toggle" });
     expect(part).not.toHaveAttribute("title");
     fireEvent.click(toggle);
     expect(cell).toHaveClass(styles.cellValid);
@@ -309,7 +389,7 @@ describe("WirelistGrid verifier", () => {
     const [length, draft] = document.querySelectorAll<HTMLInputElement>('[data-cell-key="length"]');
     const cell = length.closest("td");
     const to = document.querySelector<HTMLInputElement>('[data-cell-key="toLocation"]')!;
-    const toggle = screen.getByRole("switch");
+    const toggle = screen.getByRole("switch", { name: "Verifier Toggle" });
     expect(length).toHaveValue("");
     fireEvent.change(to, { target: { value: "J2 - 1" } });
     expect(length).toHaveValue("");
@@ -369,7 +449,7 @@ describe("WirelistGrid verifier", () => {
     );
     const length = screen.getByLabelText("Length (in) for run 1");
     expect(length).toHaveValue("19");
-    fireEvent.click(screen.getByRole("switch"));
+    fireEvent.click(screen.getByRole("switch", { name: "Verifier Toggle" }));
     expect(length.closest("td")).toHaveClass(styles.cellPartial);
     fireEvent.change(document.querySelector('[data-cell-key="notes"]')!, { target: { value: "Updated" } });
     await act(() => vi.advanceTimersByTimeAsync(1000));
@@ -412,7 +492,7 @@ describe("WirelistGrid verifier", () => {
     expect(fromContact.closest("td")).not.toHaveAttribute("title");
     expect(fromLocation?.closest("td")).not.toHaveAttribute("title");
 
-    fireEvent.click(screen.getByRole("switch"));
+    fireEvent.click(screen.getByRole("switch", { name: "Verifier Toggle" }));
     expect(fromContact.closest("td")?.title).toBe("Pass — Contact part number found\nPass — Contact is compatible");
     expect(toContact.closest("td")?.title).toBe("Fail — Contact part number not found\nUnchecked — Compatibility");
     fireEvent.change(fromContact, { target: { value: "B" } });

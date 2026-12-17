@@ -15,6 +15,14 @@ The product is a TypeScript Fastify API plus a Next.js browser app. They share o
 
 Canvas and wirelist both `PATCH` the same revision snapshot. Saves send `expectedSnapshotHash`; a mismatch returns `409 SNAPSHOT_MISMATCH` and the UI asks the user to reload instead of overwriting the other surface.
 
+### Wirelist User Assist
+
+Turn on **User Assist** to fill the six gray cells when you enter or paste positions and wire choices. Switching it on leaves existing runs alone. You can edit every cell. Assist remembers which values it supplied and preserves your manual choices when you change positions. Verifier colors take priority over the gray shading.
+
+Use the arrow beside **User Assist** to choose the thickest compatible conductor (default, lowest AWG number) or the thinnest. Assist checks the contacts allowed at both positions. It prefers single wire in white, then twisted pair in white/black, then shielded twisted pair in white/white-blue. Equivalent choices use the lowest part number.
+
+Assist adds the applicable ITA frame allowances to the measured canvas route. With unique From, wire and To codes and a whole length of 1–999 inches, it builds a `7-XXXXXXXXX-XXX` patchcord, puts `-` in Length and wraps the supplied contacts in parentheses so purchasing counts the assembly once. Otherwise it uses bulk wire and the exact measured length when available. Hover over a gray cell for an explanation when a run cannot be completed.
+
 ## Domain model
 
 Hierarchy:
@@ -69,7 +77,7 @@ Rule families:
 - **Library** — missing, inactive, unreviewed, or out-of-stock parts.
 - **Electrical / pin** — incomplete mappings, pin-count and pin-ID checks against the module.
 - **Compatibility** — junction-table lookups (contact–wire, module–contact, module–backshell, module–strain-relief) plus attribute checks (accepted AWG range, accepted wire families).
-- **Manufacturability** — unsupported wire gauge or path length (supported AWG 10–30; max length 1200 in).
+- **Manufacturability** — unsupported wire gauge or path length (supported AWG 2 and even gauges from 8 through 30, maximum length 1200 in).
 
 Shipped rulesets:
 

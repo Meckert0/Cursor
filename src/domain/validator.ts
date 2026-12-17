@@ -1,6 +1,6 @@
 import { compatibilityStatus } from "./compatibility-rules.js";
 import { moduleAccessoryStatus } from "./module-accessory-compatibility.js";
-import type { LibraryLookup } from "./bom.js";
+import { resolvePatchcordAssembly, type LibraryLookup } from "./bom.js";
 import type { CompatLookup } from "./compat-lookup.js";
 import {
   isFrameHousingConnector,
@@ -462,7 +462,7 @@ export function validateSnapshot(snapshot: DesignSnapshot, options: ValidateSnap
     }
 
     for (const path of snapshot.paths) {
-      const wireComponent = resolveComponent(lookup, {
+      const wireComponent = resolvePatchcordAssembly(lookup, path.wirePartNumber)?.wire ?? resolveComponent(lookup, {
         libraryComponentId: path.wireComponentId,
         partNumber: path.wirePartNumber,
         categories: "wire"
@@ -566,7 +566,7 @@ export function validateSnapshot(snapshot: DesignSnapshot, options: ValidateSnap
           continue;
         }
         const contactComponent = resolveComponent(lookup, {
-          partNumber: contactPartNumber,
+          partNumber: contactPartNumber.trim().replace(/^\(([^()]+)\)$/, "$1"),
           categories: "contact"
         });
         if (!contactComponent) {
@@ -633,7 +633,7 @@ export function validateSnapshot(snapshot: DesignSnapshot, options: ValidateSnap
             continue;
           }
           const contactComponent = resolveComponent(lookup, {
-            partNumber: contactPartNumber,
+            partNumber: contactPartNumber.trim().replace(/^\(([^()]+)\)$/, "$1"),
             categories: "contact"
           });
           if (!contactComponent) {

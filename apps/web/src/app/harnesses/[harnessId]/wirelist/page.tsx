@@ -48,7 +48,8 @@ export default async function HarnessWirelistPage({
     strainReliefCatalog,
     contactCatalog,
     moduleContactCompat,
-    contactRelationships
+    contactRelationships,
+    wireRelationships
   ] = await Promise.all([
     listLibraryComponents({
       category: "wire",
@@ -75,7 +76,8 @@ export default async function HarnessWirelistPage({
       isActive: true
     }),
     listModuleContactCompat(),
-    listPartRelationships({ relationshipType: "CONTACT_ALLOWED" })
+    listPartRelationships({ relationshipType: "CONTACT_ALLOWED" }),
+    listPartRelationships({ relationshipType: "WIRE_ALLOWED" })
   ]);
   const connectorCatalog = [...moduleCatalog, ...frameCatalog];
 
@@ -219,6 +221,7 @@ export default async function HarnessWirelistPage({
             contactCatalog={contactCatalog}
             moduleContactCompat={moduleContactCompat}
             contactRelationships={contactRelationships}
+            wireRelationships={wireRelationships}
             importWirelistAction={importWirelistAction}
             exportWirelistAction={exportWirelistAction}
             saveWirelistAction={saveWirelistAction}

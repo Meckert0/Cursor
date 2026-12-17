@@ -318,6 +318,7 @@ export interface RevisionDto {
       wirelistManaged?: boolean;
       lengthFromCanvas?: boolean;
       wireLengthText?: string;
+      assistedFields?: import("../../../../src/domain/types").WireAssistField[];
       length?: number;
       sleeving?: "none" | "expandable_sleeving" | "wire_braid_under_expandable_sleeving";
       wireComponentId?: string;

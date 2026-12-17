@@ -1,5 +1,5 @@
 import type { LibraryCategory, PartAlias, PartWithAttributes } from "./library.js";
-import { isSleeveTubeBraidPart, isWirePart } from "./library.js";
+import { isContactPart, isSleeveTubeBraidPart, isWirePart } from "./library.js";
 import { selectCableLabelForBundle } from "./cable-label-selection.js";
 import { isFrameHousingConnector, isSlotPopulated, slotModuleName } from "./connector-frames.js";
 import { isCableSectionPath, isWireRunPath, pinMappedPathIds } from "./path-roles.js";
@@ -7,6 +7,7 @@ import {
   calculateHarnessShrinkTubing,
   computeCableSectionBundleDiameters,
   lookupWireOverallDiameterIn,
+  parsePatchcordCodes,
   selectSleeveTubeBraidForBundleDiameter
 } from "./tubing-rules.js";
 import type { DesignSnapshot, Revision } from "./types.js";
@@ -110,6 +111,19 @@ export function createLibraryLookup(
       return byCategory.get(category) ?? [];
     }
   };
+}
+
+/** Custom 7- assemblies are identified by three catalog parts, not a bulk-wire ID. */
+export function resolvePatchcordAssembly(lookup: LibraryLookup, partNumber?: string) {
+  const codes = parsePatchcordCodes(partNumber);
+  if (!codes || !lookup.listByCategory) return undefined;
+  const wires = lookup.listByCategory("wire").filter(isWirePart)
+    .filter(w => w.attributes.patchcordCode === codes.wireCode);
+  const contacts = lookup.listByCategory("contact").filter(isContactPart);
+  const from = contacts.filter(c => c.attributes.contactCode === codes.fromCode);
+  const to = contacts.filter(c => c.attributes.contactCode === codes.toCode);
+  if (wires.length !== 1 || from.length !== 1 || to.length !== 1) return undefined;
+  return { wire: wires[0], from: from[0], to: to[0], lengthIn: codes.lengthIn };
 }
 
 function normalizePartNumber(value: string | undefined): string {
@@ -627,13 +641,14 @@ export function buildBom(revision: Revision, lookup: LibraryLookup): BomResult {
     }
     const wirePartNumber = path.wirePartNumber?.trim();
     if (wirePartNumber || path.wireComponentId) {
-      const component = resolveComponent(lookup, {
+      const assembly = resolvePatchcordAssembly(lookup, wirePartNumber);
+      const component = assembly?.wire ?? resolveComponent(lookup, {
         libraryComponentId: path.wireComponentId,
         partNumber: wirePartNumber,
         categories: "wire"
       });
-      const resolvedPartNumber = component?.partNumber ?? wirePartNumber ?? path.wireComponentId ?? "UNKNOWN";
-      const hasLength = typeof path.length === "number" && Number.isFinite(path.length);
+      const resolvedPartNumber = assembly ? wirePartNumber! : component?.partNumber ?? wirePartNumber ?? path.wireComponentId ?? "UNKNOWN";
+      const hasLength = !assembly && typeof path.length === "number" && Number.isFinite(path.length);
       const quantity = hasLength ? path.length! : 1;
       const unit: BomUnit = hasLength ? "in" : "ea";
       const awg =
@@ -645,17 +660,19 @@ export function buildBom(revision: Revision, lookup: LibraryLookup): BomResult {
         (component && isWirePart(component) ? component.attributes.color.trim() : undefined) ||
         undefined;
       const awgColorNote = formatWireAwgColorNote(awg, color);
-      const lengthNote = hasLength ? undefined : "Path length missing; counted as 1 ea";
+      const lengthNote = assembly ? `${assembly.lengthIn} in` : hasLength ? undefined : "Path length missing; counted as 1 ea";
       const notes = [awgColorNote, lengthNote].filter(Boolean).join("; ") || undefined;
       upsertAggregate(aggregates, {
         category: "wire",
         partNumber: resolvedPartNumber,
-        description: component?.description ?? `Wire ${resolvedPartNumber}`,
+        description: assembly ? `Patchcord, ${assembly.wire.description}` : component?.description ?? `Wire ${resolvedPartNumber}`,
         family: component?.family,
         quantity,
         unit,
-        resolution: resolutionFor(component),
-        libraryComponentId: component?.id ?? path.wireComponentId,
+        resolution: assembly
+          ? [assembly.wire, assembly.from, assembly.to].map(resolutionFor).find(value => value !== "resolved") ?? "resolved"
+          : resolutionFor(component),
+        libraryComponentId: assembly ? undefined : component?.id ?? path.wireComponentId,
         designRef: `run:${path.runNumber ?? path.id}`,
         notes,
         awg,
@@ -685,7 +702,7 @@ export function buildBom(revision: Revision, lookup: LibraryLookup): BomResult {
 
     for (const contactValue of [path.fromContact, path.toContact]) {
       const contactPartNumber = contactValue?.trim();
-      if (!contactPartNumber) {
+      if (!contactPartNumber || /^\([^()]+\)$/.test(contactPartNumber)) {
         continue;
       }
       const component = resolveComponent(lookup, {

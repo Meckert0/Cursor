@@ -689,10 +689,15 @@ export function readWireOverallDiameterIn(part: DiameterPart | undefined): numbe
 }
 
 /** Keep the three-digit catalog code intact while interpreting the suffix in inches. */
-export function parsePatchcordPartNumber(partNumber?: string) {
+export function parsePatchcordCodes(partNumber?: string) {
   const bare = partNumber?.trim().replace(/^\((.*)\)$/, "$1").trim();
-  const match = bare?.match(/^7-\d{3}(\d{3})\d{3}-(\d{3})(?:\s*\(half\))?$/i);
-  return match ? { wireCode: match[1], lengthIn: Number(match[2]) } : undefined;
+  const match = bare?.match(/^7-(\d{3})(\d{3})(\d{3})-(\d{3})(?:\s*\(half\))?$/i);
+  return match ? { fromCode: match[1], wireCode: match[2], toCode: match[3], lengthIn: Number(match[4]) } : undefined;
+}
+
+export function parsePatchcordPartNumber(partNumber?: string) {
+  const parsed = parsePatchcordCodes(partNumber);
+  return parsed && { wireCode: parsed.wireCode, lengthIn: parsed.lengthIn };
 }
 
 /** The wirelist verifier and bundle sizing must resolve the same wire. */

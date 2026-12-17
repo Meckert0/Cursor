@@ -28,6 +28,8 @@ export type WirelistRow = {
   fromLocation: string;
   fromContact: string;
   fromSignalDescription: string;
+  assistedFields?: import("../../../../src/domain/types").WireAssistField[];
+  assistHint?: string;
   wireAwg: string;
   wirePartNumber: string;
   length: string;
@@ -359,6 +361,7 @@ export function snapshotToWirelistRows(snapshot: RevisionDto["snapshot"]): Wirel
     fromLocation: path.fromLocation ?? "",
     fromContact: path.fromContact ?? "",
     fromSignalDescription: path.fromSignalDescription ?? "",
+    assistedFields: path.assistedFields,
     wireAwg: path.wireAwg ?? "",
     wirePartNumber: path.wirePartNumber ?? "",
     length: typeof path.length === "number" ? String(path.length) : (path.wireLengthText ?? ""),
@@ -478,6 +481,7 @@ export function wirelistRowsToSnapshot(
       pathType: "wire",
       wirelistManaged: true,
       length: parsedLength,
+      assistedFields: row.assistedFields?.length ? row.assistedFields : undefined,
       // Preserve patchcord placeholders without treating them as measured wire.
       wireLengthText: parsedLength === undefined && row.length.trim() && parsePatchcordPartNumber(row.wirePartNumber)
         ? row.length : undefined,
@@ -710,7 +714,7 @@ export function buildConnectorPositionLookup(
   return lookup;
 }
 
-function normalizeWireGauge(value: string): string {
+export function normalizeWireGauge(value: string): string {
   const text = value.trim().toUpperCase();
   const gauge = text.replace(/^AWG\s*|\s*AWG$/g, "");
   if (!isWireGauge(gauge)) return text.replace(/^RG[ -]+(?=\d)/, "RG");
@@ -885,7 +889,7 @@ export function verifyWirelistContact(
   moduleContactCompat: WirelistContactCompatRow[],
   contactRelationships: WirelistContactRelationshipRow[] = []
 ): WirelistLocationVerification {
-  const trimmedContact = contactValue.trim();
+  const trimmedContact = contactValue.trim().replace(/^\(([^()]+)\)$/, "$1").trim();
   if (!trimmedContact) {
     return { state: "empty", message: null };
   }

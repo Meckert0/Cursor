@@ -1,8 +1,36 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { buildBom, createLibraryLookup } from "./bom.js";
+import { validateSnapshot } from "./validator.js";
 import { makePart } from "./part-test-helpers.js";
 import type { Revision } from "./types.js";
+
+test("a coded patchcord resolves once as an assembly with included contacts", () => {
+  const revision = fullyAccessorizedRevision();
+  const lookup = createLibraryLookup([
+    makePart({ category: "contact", id: "from", partNumber: "610113145", family: "Twinax", description: "ITA",
+      attributes: { contactCode: "401", acceptedFamilies: [], acceptedGauges: ["22 ST/P"] } }),
+    makePart({ category: "contact", id: "to", partNumber: "610113144", family: "Twinax", description: "Receiver",
+      attributes: { contactCode: "402", acceptedFamilies: [], acceptedGauges: ["22"] } }),
+    makePart({ category: "wire", id: "wire", partNumber: "888177", family: "Pair", description: "Shielded twisted pair",
+      attributes: { patchcordCode: "492", awg: "22", construction: "shielded_twisted_pair", color: "White/White-Blue" } })
+  ]);
+  revision.snapshot.paths = [{
+    id: "p1", fromConnectorId: "c1", toConnectorId: "c2", pathType: "wire", wirelistManaged: true,
+    wirePartNumber: "7-401492402-018", wireLengthText: "-", wireAwg: "22",
+    fromContact: "(610113145)", toContact: "(610113144)"
+  }];
+  const bom = buildBom(revision, lookup);
+  const wires = bom.lines.filter(line => line.category === "wire");
+  assert.equal(wires.length, 1);
+  assert.equal(wires[0].partNumber, "7-401492402-018");
+  assert.equal(wires[0].resolution, "resolved");
+  assert.equal(wires[0].quantity, 1);
+  assert.equal(wires[0].unit, "ea");
+  assert.equal(bom.lines.some(line => line.category === "contact"), false);
+  const issues = validateSnapshot(revision.snapshot, { libraryLookup: lookup }).results;
+  assert.ok(!issues.some(issue => issue.entityId === "p1" && ["RULE_LIBRARY_PART_NOT_FOUND", "RULE_WIRE_AWG_INCOMPATIBLE"].includes(issue.code)));
+});
 
 function fullyAccessorizedRevision(): Revision {
   return {

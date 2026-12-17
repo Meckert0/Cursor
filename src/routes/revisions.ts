@@ -6,7 +6,7 @@ import { buildBom, createLibraryLookup } from "../domain/bom.js";
 import { createCompatLookup } from "../domain/compat-lookup.js";
 import { hashDesignSnapshot } from "../domain/snapshot-hash.js";
 import { validateSnapshot } from "../domain/validator.js";
-import type { DesignSnapshot, Revision } from "../domain/types.js";
+import { WIRE_ASSIST_FIELDS, type DesignSnapshot, type Revision } from "../domain/types.js";
 import type { Store } from "../infra/store/store.js";
 
 async function loadLibraryLookup(store: Store) {
@@ -116,6 +116,7 @@ const snapshotSchema = z.object({
         wirelistManaged: z.boolean().optional(),
         lengthFromCanvas: z.boolean().optional(),
         wireLengthText: z.string().optional(),
+        assistedFields: z.array(z.enum(WIRE_ASSIST_FIELDS)).max(WIRE_ASSIST_FIELDS.length).optional(),
         fromLocation: z.string().optional(),
         toLocation: z.string().optional(),
         length: z.number().finite().nonnegative().optional(),

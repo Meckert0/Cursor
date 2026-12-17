@@ -20,6 +20,7 @@
 
 .toolbarRight {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 12px;
   margin-left: auto;
@@ -101,6 +102,73 @@
 .verifierToggle input:focus-visible + .toggleTrack {
   outline: 2px solid var(--wirelist-header-bg, #4f81bd);
   outline-offset: 2px;
+}
+
+.assistControls {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.toolbar .assistArrow {
+  color: #334155;
+  background: transparent;
+  border: 0;
+  border-radius: 4px;
+  padding: 5px 7px;
+  margin-right: 3px;
+  font-size: 15px;
+  cursor: pointer;
+}
+
+.assistArrow:hover,
+.assistArrow[aria-expanded="true"] {
+  background: #e2e8f0;
+}
+
+.assistMenu {
+  position: absolute;
+  top: calc(100% + 5px);
+  right: 0;
+  z-index: 5;
+  margin: 0;
+  padding: 12px;
+  border-radius: 8px;
+  border: 1px solid #cdd3de;
+  background: white;
+  box-shadow: 0 6px 18px rgb(15 23 42 / 14%);
+  color: #334155;
+  font-size: 13px;
+}
+
+.assistMenu legend {
+  float: left;
+  width: 100%;
+  margin-bottom: 6px;
+  font-weight: 600;
+}
+
+.assistMenu label {
+  display: flex;
+  align-items: center;
+  white-space: nowrap;
+  gap: 6px;
+  cursor: pointer;
+  padding: 5px 0;
+}
+
+@media (max-width: 640px) {
+  .assistMenu {
+    right: auto;
+    left: 0;
+    max-width: calc(100vw - 64px);
+    min-width: 0;
+    width: 280px;
+  }
+
+  .assistMenu label {
+    white-space: normal;
+  }
 }
 
 .fileActions {
@@ -220,6 +288,10 @@
 
 .table tbody tr.draftRow input {
   background: transparent;
+}
+
+.table tbody tr td.cellAssisted {
+  background: #e9eaed;
 }
 
 .table tbody tr td.cellValid {

@@ -158,7 +158,7 @@ export function resolveRule(
 }
 
 /** Supported wire gauges for manufacturability checks (AWG). */
-export const SUPPORTED_WIRE_AWGS = new Set([10, 12, 14, 16, 18, 20, 22, 24, 26, 28, 30]);
+export const SUPPORTED_WIRE_AWGS = new Set([2, 8, 10, 12, 14, 16, 18, 20, 22, 24, 26, 28, 30]);
 
 /** Maximum supported path length in inches. */
 export const MAX_SUPPORTED_PATH_LENGTH_IN = 1200;

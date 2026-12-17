@@ -3,6 +3,7 @@
 import {
   useEffect,
   useMemo,
+  useId,
   useRef,
   useState,
   useTransition,
@@ -11,7 +12,9 @@ import {
   type KeyboardEvent,
   type MouseEvent as ReactMouseEvent
 } from "react";
-import type { LibraryComponentDto, RevisionDto } from "@/lib/api";
+import { buildWireAssist, type GaugePreference } from "@/lib/wirelist-assist";
+import { WIRE_ASSIST_FIELDS } from "../../../../src/domain/types";
+import type { LibraryComponentDto, PartRelationshipDto, RevisionDto } from "@/lib/api";
 import { readCanvasDraftSnapshot } from "@/lib/cable-canvas-utils";
 import { buildWireLengthCalculator, verifyWireMeasurements } from "@/lib/wirelist-length";
 import { buildColumnsCounted } from "@/lib/wirelist-columns-counted";
@@ -85,6 +88,8 @@ const DEFAULT_COLUMN_WIDTHS = Object.fromEntries(
 const COLUMN_WIDTHS_STORAGE_KEY = "wirelist-column-widths";
 const ZOOM_STORAGE_KEY = "wirelist-zoom";
 const VERIFIER_STORAGE_KEY = "wirelist-verifier";
+const GAUGE_PREFERENCE_KEY = "wirelist-awg-preference";
+const ASSIST_INPUTS = new Set<keyof WirelistRow>(["fromLocation", "toLocation", ...WIRE_ASSIST_FIELDS]);
 const MIN_COLUMN_WIDTH = 48;
 const ZOOM_MIN = 0.6;
 const ZOOM_MAX = 1.6;
@@ -164,6 +169,7 @@ function saveVerifierEnabled(enabled: boolean) {
 }
 
 type ImportResult = {
+  snapshotHash?: string;
   ok: boolean;
   error?: string;
   snapshot?: RevisionDto["snapshot"];
@@ -229,6 +235,59 @@ function normalizeRows(rows: WirelistRow[]): WirelistRow[] {
   }));
 }
 
+function UserAssistControls({ enabled, toggle, preference, changePreference }: {
+  enabled: boolean;
+  toggle: (enabled: boolean) => void;
+  preference: GaugePreference;
+  changePreference: (value: GaugePreference) => void;
+}) {
+  const id = useId();
+  const [open, setOpen] = useState(false);
+  const container = useRef<HTMLDivElement>(null);
+  const arrow = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    function closeOutside(event: PointerEvent) {
+      if (!container.current?.contains(event.target as Node)) setOpen(false);
+    }
+    document.addEventListener("pointerdown", closeOutside);
+    return () => document.removeEventListener("pointerdown", closeOutside);
+  }, [open]);
+
+  return (
+    <div ref={container} className={styles.assistControls}
+      onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false); }}
+      onKeyDown={event => {
+        if (event.key === "Escape" && open) {
+          setOpen(false);
+          arrow.current?.focus();
+        }
+      }}>
+      <label className={styles.verifierToggle} htmlFor={id}>User Assist</label>
+      <button ref={arrow} type="button" className={styles.assistArrow}
+        aria-label="AWG preference" aria-expanded={open} aria-controls={open ? id + "-options" : undefined}
+        onClick={() => setOpen(!open)}>▾</button>
+      {open && (
+        <fieldset id={id + "-options"} className={styles.assistMenu}>
+          <legend>AWG preference</legend>
+          {(["largest", "smallest"] as const).map(value => (
+            <label key={value}>
+              <input type="radio" name={id + "-gauge"} checked={preference === value}
+                onChange={() => changePreference(value)} />
+              {value === "largest" ? "Largest compatible AWG (thickest)" : "Smallest compatible AWG (thinnest)"}
+            </label>
+          ))}
+        </fieldset>
+      )}
+      <label className={styles.verifierToggle}>
+        <input id={id} type="checkbox" role="switch" checked={enabled}
+          onChange={event => toggle(event.target.checked)} />
+        <span className={styles.toggleTrack} aria-hidden="true"><span className={styles.toggleThumb} /></span>
+      </label>
+    </div>
+  );
+}
+
 export function WirelistGrid({
   revisionId,
   initialSnapshot,
@@ -238,6 +297,7 @@ export function WirelistGrid({
   contactCatalog = [],
   moduleContactCompat = [],
   contactRelationships = [],
+  wireRelationships = [],
   importWirelistAction,
   exportWirelistAction,
   saveWirelistAction
@@ -254,6 +314,7 @@ export function WirelistGrid({
     status: "allowed" | "forbidden" | "review";
   }>;
   contactRelationships?: WirelistContactRelationshipRow[];
+  wireRelationships?: PartRelationshipDto[];
   importWirelistAction: (formData: FormData) => Promise<ImportResult>;
   exportWirelistAction: (rows: WirelistRow[]) => Promise<ExportResult>;
   saveWirelistAction: (input: {
@@ -274,6 +335,8 @@ export function WirelistGrid({
   const [columnWidths, setColumnWidths] = useState<Record<string, number>>(() => ({ ...DEFAULT_COLUMN_WIDTHS }));
   const [zoomLevel, setZoomLevel] = useState(1);
   const [verifierEnabled, setVerifierEnabled] = useState(false);
+  const [assistEnabled, setAssistEnabled] = useState(false);
+  const [preference, setPreference] = useState<GaugePreference>("largest");
   const [columnsCountedOpen, setColumnsCountedOpen] = useState(false);
   const [draftCanvas, setDraftCanvas] = useState<ReturnType<typeof readCanvasDraftSnapshot> | null>(null);
   const [resizingColumnId, setResizingColumnId] = useState<string | null>(null);
@@ -303,9 +366,14 @@ export function WirelistGrid({
   );
   const nodeIds = useMemo(() => buildWirelistNodeIds(effectiveSnapshot), [effectiveSnapshot]);
   const calculateLength = useMemo(
-    () => verifierEnabled ? buildWireLengthCalculator(baselineSnapshot, connectorCatalog, draftCanvas ?? baselineSnapshot) : null,
-    [verifierEnabled, baselineSnapshot, connectorCatalog, draftCanvas]
+    () => verifierEnabled || assistEnabled ? buildWireLengthCalculator(baselineSnapshot, connectorCatalog, draftCanvas ?? baselineSnapshot) : null,
+    [verifierEnabled, assistEnabled, baselineSnapshot, connectorCatalog, draftCanvas]
   );
+  const assist = useMemo(() => assistEnabled && calculateLength ? buildWireAssist({
+    connectors: connectorSource, positions: connectorPositions, contacts: contactCatalog, wires: wireOptions,
+    moduleContactCompat, contactRelationships, wireRelationships, calculateLength, preference
+  }) : null, [assistEnabled, calculateLength, connectorSource, connectorPositions, contactCatalog,
+    wireOptions, moduleContactCompat, contactRelationships, wireRelationships, preference]);
   const columnsCounted = useMemo(
     () => (columnsCountedOpen ? buildColumnsCounted(rows) : null),
     [columnsCountedOpen, rows]
@@ -327,6 +395,7 @@ export function WirelistGrid({
     setColumnWidths(loadColumnWidths());
     setZoomLevel(loadZoomLevel());
     setVerifierEnabled(loadVerifierEnabled());
+    if (window.localStorage.getItem(GAUGE_PREFERENCE_KEY) === "smallest") setPreference("smallest");
   }, []);
 
   useEffect(() => {
@@ -475,15 +544,15 @@ export function WirelistGrid({
   }
 
   function setRowCellValue(row: WirelistRow, key: keyof WirelistRow, value: string): WirelistRow {
-    if (key === "wirePartNumber") {
-      const resolvedWireComponentId = wireOptionByPartNumber.get(value.trim().toLowerCase()) ?? "";
-      return {
-        ...row,
-        wirePartNumber: value,
-        wireComponentId: resolvedWireComponentId
-      };
+    const next = { ...row, [key]: value };
+    if (ASSIST_INPUTS.has(key)) {
+      next.assistedFields = row.assistedFields?.filter(field => field !== key);
+      next.assistHint = undefined;
     }
-    return { ...row, [key]: value } as WirelistRow;
+    if (key === "wirePartNumber") {
+      next.wireComponentId = wireOptionByPartNumber.get(value.trim().toLowerCase()) ?? "";
+    }
+    return next;
   }
 
   function updateCell(rowIndex: number, key: keyof WirelistRow, value: string) {
@@ -494,7 +563,8 @@ export function WirelistGrid({
     if (!nextRows[rowIndex]) {
       nextRows[rowIndex] = createBlankRow(rowIndex, nextRows.map((row) => row.id));
     }
-    nextRows[rowIndex] = setRowCellValue(nextRows[rowIndex], key, value);
+    const edited = setRowCellValue(nextRows[rowIndex], key, value);
+    nextRows[rowIndex] = assist && ASSIST_INPUTS.has(key) ? assist(edited, key) : edited;
     pushHistory(nextRows);
   }
 
@@ -530,7 +600,7 @@ export function WirelistGrid({
       return;
     }
     const lineValues = text
-      .trim()
+      .replace(/[\r\n]+$/, "")
       .split(/\r?\n/)
       .map((line) => line.split("\t"));
     const nextRows = [...rows];
@@ -550,6 +620,10 @@ export function WirelistGrid({
           nextRows[targetRowIndex] = setRowCellValue(nextRows[targetRowIndex], targetKey, cell.trim());
         }
       });
+      // Apply all pasted values as constraints before completing any blank cells.
+      if (assist && line.some((_, offset) => ASSIST_INPUTS.has(CELL_KEYS[startColumnIndex + offset]))) {
+        nextRows[targetRowIndex] = assist(nextRows[targetRowIndex]);
+      }
     });
     pushHistory(nextRows);
   }
@@ -634,6 +708,7 @@ export function WirelistGrid({
         return;
       }
       setBaselineSnapshot(result.snapshot);
+      if (result.snapshotHash) setBaselineHash(result.snapshotHash);
       setRows(normalizeRows(snapshotToWirelistRows(result.snapshot)));
       setSelectedRowIds([]);
       setHistory([]);
@@ -750,6 +825,12 @@ export function WirelistGrid({
             </button>
           </div>
           <div className={styles.toolbarDivider} aria-hidden="true" />
+          <UserAssistControls enabled={assistEnabled} toggle={setAssistEnabled} preference={preference}
+            changePreference={value => {
+              setPreference(value);
+              window.localStorage.setItem(GAUGE_PREFERENCE_KEY, value);
+            }} />
+          <div className={styles.toolbarDivider} aria-hidden="true" />
           <label className={styles.verifierToggle}>
             <span>Verifier Toggle</span>
             <input
@@ -813,6 +894,10 @@ export function WirelistGrid({
               const isDraftRow = rowIndex === rows.length;
               const isSelected = selectedRowIds.includes(row.id);
               const shouldVerify = verifierEnabled && !isDraftRow;
+              const hint = assistEnabled ? row.assistHint : undefined;
+              const assistedClass = (state: WirelistLocationState = "empty") =>
+                verifierCellClass(state) || (assistEnabled ? styles.cellAssisted : "");
+              const assistedTitle = (check?: string | null) => [check, hint].filter(Boolean).join("\n") || undefined;
               const measurements = shouldVerify && calculateLength
                 ? verifyWireMeasurements(row, wireOptions, calculateLength(row))
                 : undefined;
@@ -887,7 +972,7 @@ export function WirelistGrid({
                     }}
                   />
                 </td>
-                <td className={verifierCellClass(fromContactCheck.state)} title={wirelistContactTitle(fromContactCheck)}>
+                <td className={assistedClass(fromContactCheck.state)} title={assistedTitle(wirelistContactTitle(fromContactCheck))}>
                   <input
                     value={row.fromContact}
                     data-row-index={rowIndex}
@@ -913,12 +998,12 @@ export function WirelistGrid({
                     }}
                   />
                 </td>
-                <td className={verifierCellClass(awgCheck?.state ?? "empty")} title={awgCheck?.message ?? undefined}>
+                <td className={assistedClass(awgCheck?.state)} title={assistedTitle(awgCheck?.message)}>
                   <input
                     value={row.wireAwg}
                     aria-label={`Wire AWG for run ${row.runNumber}`}
                     aria-invalid={awgCheck?.state === "invalid" ? true : undefined}
-                    title={awgCheck?.message ?? undefined}
+                    title={assistedTitle(awgCheck?.message)}
                     data-row-index={rowIndex}
                     data-cell-key="wireAwg"
                     onChange={(event) => updateCell(rowIndex, "wireAwg", event.target.value)}
@@ -929,12 +1014,12 @@ export function WirelistGrid({
                     }}
                   />
                 </td>
-                <td className={verifierCellClass(partCheck?.state ?? "empty")} title={partCheck?.message ?? undefined}>
+                <td className={assistedClass(partCheck?.state)} title={assistedTitle(partCheck?.message)}>
                   <input
                     value={row.wirePartNumber}
                     aria-label={`Wire/Patchcord P/N for run ${row.runNumber}`}
                     aria-invalid={partCheck?.state === "invalid" ? true : undefined}
-                    title={partCheck?.message ?? undefined}
+                    title={assistedTitle(partCheck?.message)}
                     data-row-index={rowIndex}
                     data-cell-key="wirePartNumber"
                     onChange={(event) => updateCell(rowIndex, "wirePartNumber", event.target.value)}
@@ -945,12 +1030,12 @@ export function WirelistGrid({
                     }}
                   />
                 </td>
-                <td className={verifierCellClass(lengthCheck?.state ?? "empty")} title={lengthCheck?.message ?? undefined}>
+                <td className={assistedClass(lengthCheck?.state)} title={assistedTitle(lengthCheck?.message)}>
                   <input
                     value={row.length}
                     aria-label={`Length (in) for run ${row.runNumber}`}
                     aria-invalid={lengthCheck?.state === "invalid" ? true : undefined}
-                    title={lengthCheck?.message ?? undefined}
+                    title={assistedTitle(lengthCheck?.message)}
                     data-row-index={rowIndex}
                     data-cell-key="length"
                     onChange={(event) => updateCell(rowIndex, "length", event.target.value)}
@@ -961,9 +1046,10 @@ export function WirelistGrid({
                     }}
                   />
                 </td>
-                <td>
+                <td className={assistedClass()} title={hint}>
                   <input
                     value={row.wireColor}
+                    aria-label={`Wire Color for run ${row.runNumber}`}
                     data-row-index={rowIndex}
                     data-cell-key="wireColor"
                     onChange={(event) => updateCell(rowIndex, "wireColor", event.target.value)}
@@ -1000,7 +1086,7 @@ export function WirelistGrid({
                     }}
                   />
                 </td>
-                <td className={verifierCellClass(toContactCheck.state)} title={wirelistContactTitle(toContactCheck)}>
+                <td className={assistedClass(toContactCheck.state)} title={assistedTitle(wirelistContactTitle(toContactCheck))}>
                   <input
                     value={row.toContact}
                     data-row-index={rowIndex}

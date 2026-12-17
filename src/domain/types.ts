@@ -1,3 +1,6 @@
+export const WIRE_ASSIST_FIELDS = ["fromContact", "wireAwg", "wirePartNumber", "length", "wireColor", "toContact"] as const;
+export type WireAssistField = typeof WIRE_ASSIST_FIELDS[number];
+
 export type DesignStatus =
   | "draft"
   | "locked"
@@ -127,6 +130,7 @@ export interface DesignSnapshot {
     wirelistManaged?: boolean;
     lengthFromCanvas?: boolean;
     wireLengthText?: string;
+    assistedFields?: WireAssistField[];
     /** Conn-Pin text shown in the wirelist. Kept even when the canvas node is gone. */
     fromLocation?: string;
     toLocation?: string;

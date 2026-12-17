@@ -170,8 +170,9 @@ export function buildWirelistLocationColor(connectors: SnapshotConnector[]) {
 
   const colors = new Map<string, string>();
   references.forEach((reference, index) => {
-    // Space neighboring modules by the golden angle. Vary lightness as hues get closer on large frames.
-    const hue = (198 + index * 137.508) % 360;
+    // Spread the golden-angle sequence from amber to violet, keeping reds and pinks for verifier errors.
+    const fraction = ((198 + index * 137.508) % 360) / 360;
+    const hue = 36 + fraction * (288 - 36);
     const lightness = [84, 75, 90][Math.floor(index / 8) % 3];
     colors.set(reference, `hsl(${hue.toFixed(2)}, 76%, ${lightness}%)`);
   });

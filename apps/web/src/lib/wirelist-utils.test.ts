@@ -446,12 +446,18 @@ describe("frame slot wirelist names", () => {
     }
   });
 
-  it("keeps assigning distinct colors on large frames", () => {
+  it("keeps large frames distinct while reserving red for verifier errors", () => {
     const slots = Array.from({ length: 100 }, (_, index) => ({
       slotId: String(index), reference: `P${index}`, partNumber: "MOD-A", pins: [{ id: "1", number: "1" }]
     }));
     const color = buildWirelistLocationColor([{ ...frameSnapshot.connectors[0], slots }]);
-    expect(new Set(slots.map(slot => color(slot.reference + " - 1"))).size).toBe(slots.length);
+    const colors = slots.map(slot => color(slot.reference + " - 1"));
+    expect(new Set(colors).size).toBe(slots.length);
+    for (const fill of colors) {
+      const hue = Number(fill?.match(/^hsl\(([\d.]+),/)?.[1]);
+      expect(hue).toBeGreaterThanOrEqual(36);
+      expect(hue).toBeLessThanOrEqual(288);
+    }
   });
 
   it("resolves slot module names as distinct connectors without filling cells", () => {

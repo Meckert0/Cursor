@@ -87,10 +87,12 @@ describe("Wirelist User Assist controls", () => {
     expect(first.getAttribute("title")).toBeNull();
     expect(first).toHaveValue("7-103920104-012");
     expect(field("fromContact")).toHaveValue("(C-103)");
+    expect(field("fromContact").closest("td")).toHaveClass(styles.cellNonBomContact);
     expect(field("length")).toHaveValue("-");
     fireEvent.click(screen.getByRole("switch", { name: "Verifier Toggle" }));
     expect(first.closest("td")).toHaveClass(styles.cellValid);
-    expect(field("toContact").closest("td")).toHaveClass(styles.cellValid);
+    expect(field("toContact").closest("td")).toHaveClass(styles.cellNonBomContact);
+    expect(field("toContact")).toHaveAccessibleDescription(/Pass — Contact is compatible/);
     fireEvent.change(field("wireAwg"), { target: { value: "24 AWG" } });
     expect(first).toHaveValue("7-103924104-012");
     fireEvent.change(field("fromLocation"), { target: { value: "J1-1" } });
@@ -127,6 +129,31 @@ describe("Wirelist User Assist controls", () => {
 });
 
 describe("WirelistGrid verifier", () => {
+  it("shades only complete parenthesized contacts on ordinary runs with both toggles off", () => {
+    render(
+      <WirelistGrid
+        revisionId="rev-non-bom" initialSnapshot={snapshot()} initialSnapshotHash="hash"
+        wireCatalog={[]} connectorCatalog={[]}
+        importWirelistAction={async () => ({ ok: false })} exportWirelistAction={async () => ({ ok: false })}
+        saveWirelistAction={async () => ({ ok: false })}
+      />
+    );
+    const from = screen.getByLabelText("From Contact for run 1");
+    const to = screen.getByLabelText("To Contact for run 1");
+    fireEvent.change(from, { target: { value: " (610115131CMA) " } });
+    expect(from.closest("td")).toHaveClass(styles.cellNonBomContact);
+    expect(from).toHaveAccessibleDescription(/exclude this contact from the BOM/);
+    expect(to.closest("td")).not.toHaveClass(styles.cellNonBomContact);
+    fireEvent.paste(to, { clipboardData: { getData: () => "(610116127CMA)" } });
+    expect(to.closest("td")).toHaveClass(styles.cellNonBomContact);
+    for (const value of ["610115131CMA", "(610115131CMA", "()", "( )", ""]) {
+      fireEvent.change(from, { target: { value } });
+      expect(from.closest("td")).not.toHaveClass(styles.cellNonBomContact);
+      expect(from).not.toHaveAttribute("title");
+    }
+    expect(to.closest("td")).toHaveClass(styles.cellNonBomContact);
+  });
+
   it("requires parentheses only at included patchcord ends and preserves the existing contact checks", async () => {
     vi.useFakeTimers();
     const data = snapshot();
@@ -156,19 +183,21 @@ describe("WirelistGrid verifier", () => {
     const to = screen.getByLabelText("To Contact for run 1");
     const change = (input: HTMLElement, value: string) => fireEvent.change(input, { target: { value } });
     expect(from).not.toHaveAttribute("title");
+    expect(to.closest("td")).toHaveClass(styles.cellNonBomContact);
     fireEvent.click(toggle);
     expect(from.closest("td")).toHaveClass(styles.cellInvalid);
     expect(from).toHaveAccessibleDescription(/Pass — Contact is compatible\nFail — .*103.*parentheses.*BOM/);
     expect(from).toHaveValue("610110108");
-    expect(to.closest("td")).toHaveClass(styles.cellValid);
+    expect(to.closest("td")).toHaveClass(styles.cellNonBomContact);
     expect(to).toHaveAccessibleDescription(/Pass — Parentheses/);
     expect(screen.getByLabelText("From Contact for run 2")).not.toHaveAttribute("title");
     await act(() => vi.advanceTimersByTimeAsync(1000));
     expect(save).not.toHaveBeenCalled();
 
     change(from, " (610110108) ");
-    expect(from.closest("td")).toHaveClass(styles.cellValid);
+    expect(from.closest("td")).toHaveClass(styles.cellNonBomContact);
     change(to, "(610110108)");
+    expect(to.closest("td")).toHaveClass(styles.cellInvalid);
     expect(to).toHaveAccessibleDescription(/Fail — Contact is not compatible.*\nPass — Parentheses/);
     for (const value of ["610110101", "(610110101", "()", "( )", ""]) {
       change(to, value);

@@ -867,6 +867,10 @@ const CONTACT_NOT_FOUND = "Contact part number not found";
 const CONTACT_POSITION_MESSAGE = "Contact is not compatible with this position";
 const PARENTHESIZED_CONTACT = /^\(([^()]+)\)$/;
 
+export function isParenthesizedContact(value: string): boolean {
+  return !!value.trim().match(PARENTHESIZED_CONTACT)?.[1].trim();
+}
+
 export function wirelistContactTitle(check: WirelistLocationVerification): string | undefined {
   if (check.state === "empty") return undefined;
   if (check.message === CONTACT_NOT_FOUND) return `Fail — ${CONTACT_NOT_FOUND}\nUnchecked — Compatibility`;
@@ -890,7 +894,7 @@ export function verifyWirelistContacts(
     const title = wirelistContactTitle(check);
     if (!code || code === FLYING_LEAD_CODE) return { state: check.state, message: title ?? null };
 
-    const wrapped = !!value.trim().match(PARENTHESIZED_CONTACT)?.[1].trim();
+    const wrapped = isParenthesizedContact(value);
     const inclusion = wrapped
       ? "Pass — Parentheses exclude the included patchcord contact from the BOM."
       : `Fail — The patchcord includes contact code ${code}. Put the contact part number in parentheses so the BOM does not count it twice.`;

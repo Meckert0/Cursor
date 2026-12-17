@@ -61,7 +61,9 @@ test("User Assist builds a verified patchcord and remembers assisted fields acro
   await expect(field("length")).toHaveValue("-");
   await expect(field("fromContact")).toHaveValue(`(${contacts[0]})`);
   await expect(field("toContact")).toHaveValue(`(${contacts[1]})`);
+  await expect(field("fromContact").locator("..")).toHaveCSS("background-color", "rgb(209, 213, 219)");
   await page.getByText("Verifier Toggle").click();
+  await expect(field("toContact").locator("..")).toHaveCSS("background-color", "rgb(209, 213, 219)");
   await expect(field("wirePartNumber").locator("..")).toHaveCSS("background-color", "rgb(198, 239, 206)");
   await expect(field("wireAwg")).toHaveAttribute("title", /Pass .*patchcord wire code 620/);
   await preference.click();
@@ -90,6 +92,7 @@ test("User Assist builds a verified patchcord and remembers assisted fields acro
   expect(purchased).toMatchObject([{ partNumber: "7-671620672-012", resolution: "resolved", quantity: 1, unit: "ea" }]);
   await page.reload();
   await expect(field("wirePartNumber")).toHaveValue("7-671620672-012");
+  await expect(field("fromContact").locator("..")).toHaveCSS("background-color", "rgb(209, 213, 219)");
   await assist.click();
   await preference.click();
   await expect(page.getByRole("radio", { name: /Smallest compatible/ })).toBeChecked();

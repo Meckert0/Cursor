@@ -296,6 +296,10 @@
   background: #e9eaed;
 }
 
+.table tbody tr td.cellNonBomContact {
+  background: #d1d5db;
+}
+
 .table tbody tr td.cellValid {
   background: #c6efce !important;
 }
@@ -308,6 +312,7 @@
   background: #ffc7ce !important;
 }
 
+.table td.cellNonBomContact input:focus,
 .table td.cellValid input:focus,
 .table td.cellPartial input:focus,
 .table td.cellInvalid input:focus {

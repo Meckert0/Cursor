@@ -22,6 +22,7 @@ import {
   buildConnectorPositionLookup,
   buildWirelistNodeIds,
   filterPopulatedWirelistRows,
+  isParenthesizedContact,
   nextWireRowId,
   snapshotToWirelistRows,
   validateWirelistRows,
@@ -31,6 +32,7 @@ import {
   wirelistRowsToSnapshot,
   type WirelistContactRelationshipRow,
   type WirelistLocationState,
+  type WirelistLocationVerification,
   type WirelistRow
 } from "@/lib/wirelist-utils";
 import { WirelistColumnsCountedPanel } from "./wirelist-columns-counted-panel";
@@ -912,8 +914,16 @@ export function WirelistGrid({
               const contacts = shouldVerify
                 ? verifyWirelistContacts(row, connectorSource, contactCatalog, moduleContactCompat, contactRelationships)
                 : undefined;
-              const fromContactTitle = assistedTitle(contacts?.from.message);
-              const toContactTitle = assistedTitle(contacts?.to.message);
+              const contactCell = (value: string, check?: WirelistLocationVerification) => {
+                const excluded = isParenthesizedContact(value);
+                const warning = check?.state === "invalid" || check?.state === "partial";
+                return {
+                  className: excluded && !warning ? styles.cellNonBomContact : assistedClass(check?.state),
+                  title: assistedTitle(check?.message ?? (excluded ? "Parentheses exclude this contact from the BOM." : null))
+                };
+              };
+              const fromContactCell = contactCell(row.fromContact, contacts?.from);
+              const toContactCell = contactCell(row.toContact, contacts?.to);
               return (
               <tr
                 key={row.id}
@@ -956,12 +966,12 @@ export function WirelistGrid({
                     }}
                   />
                 </td>
-                <td className={assistedClass(contacts?.from.state)} title={fromContactTitle}>
+                <td {...fromContactCell}>
                   <input
                     value={row.fromContact}
                     aria-label={`From Contact for run ${row.runNumber}`}
                     aria-invalid={contacts?.from.state === "invalid" ? true : undefined}
-                    title={fromContactTitle}
+                    title={fromContactCell.title}
                     data-row-index={rowIndex}
                     data-cell-key="fromContact"
                     onChange={(event) => updateCell(rowIndex, "fromContact", event.target.value)}
@@ -1073,12 +1083,12 @@ export function WirelistGrid({
                     }}
                   />
                 </td>
-                <td className={assistedClass(contacts?.to.state)} title={toContactTitle}>
+                <td {...toContactCell}>
                   <input
                     value={row.toContact}
                     aria-label={`To Contact for run ${row.runNumber}`}
                     aria-invalid={contacts?.to.state === "invalid" ? true : undefined}
-                    title={toContactTitle}
+                    title={toContactCell.title}
                     data-row-index={rowIndex}
                     data-cell-key="toContact"
                     onChange={(event) => updateCell(rowIndex, "toContact", event.target.value)}

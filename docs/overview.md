@@ -17,7 +17,9 @@ Canvas and wirelist both `PATCH` the same revision snapshot. Saves send `expecte
 
 ### Wirelist User Assist
 
-Turn on **User Assist** to fill the six gray cells when you enter or paste positions and wire choices. Switching it on leaves existing runs alone. You can edit every cell. Assist remembers which values it supplied and preserves your manual choices when you change positions. Verifier colors take priority over the gray shading.
+Turn on **User Assist** to fill the six light gray cells when you enter or paste positions and wire choices. Switching it on leaves existing runs alone. You can edit every cell. Assist remembers which values it supplied and preserves your manual choices when you change positions.
+
+Parenthesized From and To contacts appear in darker gray even with User Assist off. This means the BOM excludes them. Verifier warnings and errors take priority over the gray shading.
 
 Use the arrow beside **User Assist** to choose the thickest compatible conductor (default, lowest AWG number) or the thinnest. Assist checks the contacts allowed at both positions. It prefers single wire in white, then twisted pair in white/black, then shielded twisted pair in white/white-blue. Equivalent choices use the lowest part number.
 

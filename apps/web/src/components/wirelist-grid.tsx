@@ -103,7 +103,7 @@ const HISTORY_LIMIT = 30;
 function assistInstruction(id: WirelistColumn["id"], preference: GaugePreference) {
   if (id === "select" || !ASSIST_INPUTS.has(id)) return null;
   if (id === "fromLocation" || id === "toLocation") return "Enter location";
-  if (id === "wireAwg") return preference === "largest" ? "Largest selected" : "Smallest selected";
+  if (id === "wireAwg") return preference === "largest" ? "Auto [Largest]" : "Auto [Smallest]";
   return "Autofilled";
 }
 

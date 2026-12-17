@@ -31,6 +31,8 @@ Assist adds the applicable ITA frame allowances to the measured canvas route. Wi
 
 With **Verifier Toggle** on, a missing or unparenthesized contact included in a patchcord turns red. Hover over the cell to see the reason. A contact code of `000` marks a flying lead. For example, on `7-103920000-012`, enter `(610110108)` in From Contact. Leave To Contact blank or enter a separately purchased contact without parentheses so it appears on the BOM.
 
+**Wire Color** checks the catalog color for a wire or the middle three digits of a patchcord. A match turns green, ignoring case and spacing. A blank or different color turns red. Yellow means the verifier cannot determine the expected color. Hover over the cell to see the expected value or the reason the check could not run.
+
 ## Domain model
 
 Hierarchy:

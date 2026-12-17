@@ -905,6 +905,7 @@ export function WirelistGrid({
                 ? verifyWireMeasurements(row, wireOptions, calculateLength(row))
                 : undefined;
               const awgCheck = measurements?.awg;
+              const colorCheck = measurements?.color;
               const partCheck = measurements?.part;
               const lengthCheck = measurements?.length;
               const locationCell = (value: string) => {
@@ -1048,10 +1049,12 @@ export function WirelistGrid({
                     }}
                   />
                 </td>
-                <td className={assistedClass()} title={hint}>
+                <td className={assistedClass(colorCheck?.state)} title={assistedTitle(colorCheck?.message)}>
                   <input
                     value={row.wireColor}
                     aria-label={`Wire Color for run ${row.runNumber}`}
+                    aria-invalid={colorCheck?.state === "invalid" ? true : undefined}
+                    title={assistedTitle(colorCheck?.message)}
                     data-row-index={rowIndex}
                     data-cell-key="wireColor"
                     onChange={(event) => updateCell(rowIndex, "wireColor", event.target.value)}

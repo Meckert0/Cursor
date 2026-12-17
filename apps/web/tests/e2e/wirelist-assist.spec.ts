@@ -67,6 +67,8 @@ test("User Assist builds a verified patchcord and remembers assisted fields acro
   await expect(field("toContact").locator("..")).toHaveCSS("background-color", "rgb(198, 239, 206)");
   await expect(field("wirePartNumber").locator("..")).toHaveCSS("background-color", "rgb(198, 239, 206)");
   await expect(field("wireAwg")).toHaveAttribute("title", /Pass .*patchcord wire code 620/);
+  await expect(field("wireColor").locator("..")).toHaveCSS("background-color", "rgb(198, 239, 206)");
+  await expect(field("wireColor")).toHaveAttribute("title", /Pass .*Expected White .*patchcord wire code 620/);
   await preference.click();
   const menu = page.getByRole("group", { name: "AWG preference" });
   await expect(menu).toBeVisible();
@@ -95,6 +97,7 @@ test("User Assist builds a verified patchcord and remembers assisted fields acro
   await expect(field("wirePartNumber")).toHaveValue("7-671620672-012");
   await expect(field("fromContact").locator("..")).toHaveCSS("background-color", "rgb(198, 239, 206)");
   await page.getByText("Verifier Toggle").click();
+  await expect(field("wireColor")).not.toHaveAttribute("title");
   await expect(field("fromContact").locator("..")).toHaveCSS("background-color", "rgb(209, 213, 219)");
   await expect(field("toContact").locator("..")).toHaveCSS("background-color", "rgb(209, 213, 219)");
   await assist.click();

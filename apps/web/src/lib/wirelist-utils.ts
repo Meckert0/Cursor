@@ -743,14 +743,24 @@ export function normalizeWireGauge(value: string): string {
   return gauge.includes("/") ? gauge : String(Number(gauge));
 }
 
-function verifyWireAwg(value: string, wire: LibraryComponentDto, code?: string): WirelistLocationVerification {
+export function normalizeWireColor(value: string): string {
+  return value.toUpperCase().replace(/\s/g, "");
+}
+
+function verifyWireAttribute(
+  field: "AWG" | "color", value: string, wire: LibraryComponentDto, code?: string
+): WirelistLocationVerification {
   const source = `wire ${wire.partNumber}${code ? ` (patchcord wire code ${code})` : ""}`;
-  const expected = String(wire.attributes?.awg ?? "").trim() || String(wire.attributes?.cableDesignation ?? "").trim();
+  const expected = field === "color"
+    ? String(wire.attributes?.color ?? "").trim()
+    : String(wire.attributes?.awg ?? "").trim() || String(wire.attributes?.cableDesignation ?? "").trim();
   if (!expected) {
-    return { state: "partial", message: `Unchecked — No AWG or cable designation is listed for ${source} in the Item Database.` };
+    const missing = field === "color" ? "color" : "AWG or cable designation";
+    return { state: "partial", message: `Unchecked — No ${missing} is listed for ${source} in the Item Database.` };
   }
-  const matches = normalizeWireGauge(value) === normalizeWireGauge(expected);
-  const actual = value.trim() ? `Wire AWG is ${value.trim()}` : "Wire AWG is blank";
+  const normalize = field === "color" ? normalizeWireColor : normalizeWireGauge;
+  const matches = normalize(value) === normalize(expected);
+  const actual = `Wire ${field} is ${value.trim() || "blank"}`;
   return {
     state: matches ? "valid" : "invalid",
     message: `${matches ? "Pass" : "Fail"} — ${actual}. Expected ${expected} for ${source}.`
@@ -775,17 +785,22 @@ function verifyWirelistDiameter(wire: LibraryComponentDto): WirelistLocationVeri
 }
 
 export function verifyWirelistWire(
-  row: Pick<WirelistRow, "wireComponentId" | "wirePartNumber" | "wireAwg">,
+  row: Pick<WirelistRow, "wireComponentId" | "wirePartNumber" | "wireAwg" | "wireColor">,
   wireCatalog: LibraryComponentDto[]
-): { diameter: WirelistLocationVerification; awg: WirelistLocationVerification } {
+): { diameter: WirelistLocationVerification; awg: WirelistLocationVerification; color: WirelistLocationVerification } {
   const result = resolveWirePart(row, wireCatalog);
   const unavailable = (reason: string) => ({
     diameter: { state: "invalid" as const, message: `Fail — Diameter unavailable. ${reason}` },
-    awg: { state: "partial" as const, message: `Unchecked — Cannot verify AWG. ${reason}` }
+    awg: { state: "partial" as const, message: `Unchecked — Cannot verify AWG. ${reason}` },
+    color: { state: "partial" as const, message: `Unchecked — Cannot verify wire color. ${reason}` }
   });
   switch (result.issue) {
     case null:
-      return { diameter: verifyWirelistDiameter(result.part), awg: verifyWireAwg(row.wireAwg, result.part, result.code) };
+      return {
+        diameter: verifyWirelistDiameter(result.part),
+        awg: verifyWireAttribute("AWG", row.wireAwg, result.part, result.code),
+        color: verifyWireAttribute("color", row.wireColor, result.part, result.code)
+      };
     case "undefined-wire":
       return unavailable("No wire or patchcord is defined for this run.");
     case "unknown-part":

@@ -5,7 +5,7 @@ import { FLYING_LEAD_CODE, parsePatchcordCodes } from "../../../../src/domain/tu
 import type { WireAssistField } from "../../../../src/domain/types";
 import type { LibraryComponentDto as Part, RevisionDto } from "./api";
 import {
-  normalizeWireGauge, verifyWirelistContact, verifyWirelistLocation,
+  normalizeWireColor, normalizeWireGauge, verifyWirelistContact, verifyWirelistLocation,
   type WirelistContactCompatRow, type WirelistContactRelationshipRow, type WirelistRow
 } from "./wirelist-utils";
 
@@ -28,7 +28,6 @@ const preferredColors: Partial<Record<ReturnType<typeof wireConstruction>, strin
 const compare = new Intl.Collator("en", { numeric: true, sensitivity: "base" }).compare;
 const available = (part: Part) => part.isActive && part.isReviewed && !part.isArchived;
 const key = (value: string) => value.trim().toUpperCase();
-const colorKey = (color: string) => key(color).replace(/\s/g, "");
 
 function wireOption(part: Part) {
   const attrs = part.attributes as unknown as WireAttributes;
@@ -39,7 +38,7 @@ function wireOption(part: Part) {
     part, attrs, color, kind,
     gauge: attrs.awg?.trim() || attrs.cableDesignation?.trim() || "",
     awg: parseWireAwg(attrs.awg),
-    preferred: preferred && colorKey(color) === colorKey(preferred)
+    preferred: preferred && normalizeWireColor(color) === normalizeWireColor(preferred)
   };
 }
 
@@ -128,7 +127,7 @@ export function buildWireAssist(input: AssistInputs) {
       if (patch ? wireCode !== patch.wireCode || !uniqueCode(input.wires, "patchcordCode", wireCode)
                 : manualPart && manualPart !== key(wire.part.partNumber)) continue;
       if (manualGauge && manualGauge !== normalizeWireGauge(wire.gauge)) continue;
-      if (row.wireColor.trim() && colorKey(row.wireColor) !== colorKey(wire.color)) continue;
+      if (row.wireColor.trim() && normalizeWireColor(row.wireColor) !== normalizeWireColor(wire.color)) continue;
 
       const first = from?.find(c => fits(c, wire, input.wireRelationships));
       if (from && !first) continue;

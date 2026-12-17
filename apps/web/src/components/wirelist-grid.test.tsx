@@ -378,6 +378,79 @@ describe("WirelistGrid verifier", () => {
     expect(save.mock.calls[0][0].snapshot.paths[0].wireAwg).toBe("rg316");
   });
 
+  it("checks Wire Color for bulk wire and patchcords without editing the value", async () => {
+    vi.useFakeTimers();
+    const data = snapshot();
+    Object.assign(data.paths[0], {
+      wireComponentId: "BULK", wirePartNumber: "7-000489202-024", wireColor: "White", wireAwg: "22"
+    });
+    const save = vi.fn(async ({ snapshot }: { snapshot: RevisionDto["snapshot"] }) => ({ ok: true, snapshot }));
+    render(
+      <WirelistGrid
+        revisionId="rev-color" initialSnapshot={data} initialSnapshotHash="hash"
+        wireCatalog={[
+          wire("BULK", { color: "White", overallDia: 0.056 }),
+          wire("133025", { color: "White/Black", awg: "22", patchcordCode: "489", overallDia: 0.112 }),
+          wire("888177", { color: "White/White-Blue", patchcordCode: "492", overallDia: 0 }),
+          wire("NO-COLOR", { color: " " }),
+          wire("DUP-A", { color: "White", patchcordCode: "999" }),
+          wire("DUP-B", { color: "Black", patchcordCode: "999" })
+        ]}
+        connectorCatalog={[]}
+        importWirelistAction={async () => ({ ok: false })} exportWirelistAction={async () => ({ ok: false })}
+        saveWirelistAction={save}
+      />
+    );
+    const color = screen.getByLabelText("Wire Color for run 1");
+    const cell = color.closest("td")!;
+    const part = screen.getByLabelText("Wire/Patchcord P/N for run 1");
+    const toggle = screen.getByRole("switch", { name: "Verifier Toggle" });
+    const change = (input: HTMLElement, value: string) => fireEvent.change(input, { target: { value } });
+    expect(cell).not.toHaveAttribute("title");
+    fireEvent.click(toggle);
+    expect(cell).toHaveClass(styles.cellInvalid);
+    expect(color).toHaveAttribute("aria-invalid", "true");
+    expect(color).toHaveAccessibleDescription(/Fail — Wire color is White. Expected White\/Black for wire 133025 .*wire code 489/);
+    expect(screen.getByLabelText("Wire AWG for run 1").closest("td")).toHaveClass(styles.cellValid);
+    expect(screen.getByLabelText("Wire Color for run 2").closest("td")).not.toHaveAttribute("title");
+    await act(() => vi.advanceTimersByTimeAsync(1000));
+    expect(save).not.toHaveBeenCalled();
+    expect(color).toHaveValue("White");
+
+    change(color, " white / BLACK ");
+    expect(cell).toHaveClass(styles.cellValid);
+    expect(color).not.toHaveAttribute("aria-invalid");
+    change(part, "(7-101492000-024)");
+    expect(cell).toHaveClass(styles.cellInvalid);
+    change(color, "White/White-Blue");
+    expect(cell).toHaveClass(styles.cellValid);
+    expect(part).toHaveAccessibleDescription(/Fail — Diameter 0 in/);
+    change(part, "BULK");
+    change(color, "");
+    expect(cell).toHaveClass(styles.cellInvalid);
+    expect(color).toHaveAccessibleDescription(/Wire color is blank. Expected White for wire BULK/);
+    fireEvent.paste(color, { clipboardData: { getData: () => "WHITE" } });
+    expect(cell).toHaveClass(styles.cellValid);
+    expect(cell.title).toContain("Pass — Wire color is WHITE");
+
+    for (const [value, reason] of [
+      ["NO-COLOR", /No color is listed/],
+      ["MISSING", /not found/],
+      ["7-101998202-024", /No wire matches patchcord wire code 998/],
+      ["7-101999202-024", /More than one wire matches patchcord wire code 999/],
+      ["", /No wire or patchcord is defined/]
+    ] as const) {
+      change(part, value);
+      expect(cell).toHaveClass(styles.cellPartial);
+      expect(color).toHaveAccessibleDescription(reason);
+      expect(color).not.toHaveAttribute("aria-invalid");
+    }
+    fireEvent.click(toggle);
+    expect(cell.className).toBe("");
+    expect(color).not.toHaveAttribute("title");
+    expect(color).toHaveValue("WHITE");
+  });
+
   it("checks the patchcord part number and flags duplicate Length entries without changing them", async () => {
     vi.useFakeTimers();
     const data = snapshot();

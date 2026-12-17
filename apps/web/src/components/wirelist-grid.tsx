@@ -1166,6 +1166,11 @@ export function WirelistGrid({
           </tbody>
         </table>
       </div>
+      {assistEnabled && (
+        <p className={styles.assistInstructions}>
+          Fill in From Location and To Location. User Assist autofills the grey columns based on your AWG preference.
+        </p>
+      )}
       {columnsCounted ? <WirelistColumnsCountedPanel counted={columnsCounted} /> : null}
     </section>
   );

@@ -74,10 +74,13 @@ describe("Wirelist User Assist controls", () => {
     };
     const view = render(<WirelistGrid {...props} />);
     const toggle = screen.getByRole("switch", { name: "User Assist" });
+    const instructions = /Fill in From Location and To Location.*grey columns.*AWG preference/;
     const first = screen.getByLabelText("Wire/Patchcord P/N for run 1");
     const field = (key: string, index = 0) => document.querySelectorAll<HTMLInputElement>('[data-cell-key="' + key + '"]')[index];
     expect(toggle).not.toBeChecked();
+    expect(screen.queryByText(instructions)).not.toBeInTheDocument();
     fireEvent.click(toggle);
+    expect(screen.getByText(instructions)).toBeVisible();
     expect(first).toHaveValue("");
     expect(first.closest("tr")?.querySelectorAll("." + styles.cellAssisted)).toHaveLength(6);
     await act(() => vi.advanceTimersByTimeAsync(900));
@@ -114,6 +117,7 @@ describe("Wirelist User Assist controls", () => {
     expect(field("wirePartNumber", 2)).toBeUndefined();
     fireEvent.click(screen.getByRole("button", { name: "Redo" }));
     fireEvent.click(toggle);
+    expect(screen.queryByText(instructions)).not.toBeInTheDocument();
     expect(field("wirePartNumber", 2)).toHaveValue("7-103920104-012");
     await act(() => vi.advanceTimersByTimeAsync(1000));
     expect(save).toHaveBeenCalledOnce();

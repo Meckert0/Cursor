@@ -54,24 +54,18 @@ test("User Assist builds a verified patchcord and remembers assisted fields acro
   const preference = page.getByRole("button", { name: "AWG preference" });
   await assist.click();
   const table = field("wireAwg").locator("xpath=ancestor::table");
-  const checkHints = async (label: string, defaultZoom = true) => {
+  const checkHints = async (preference: "Largest" | "Smallest") => {
+    const label = `Autofilled\n[${preference}]`;
     const entryHeight = await field("wireAwg").locator("..").evaluate(cell => cell.getBoundingClientRect().height);
     for (const section of ["thead", "tfoot"]) {
       const hint = table.locator(section).getByText(label, { exact: true });
       await expect(hint).toHaveCSS("background-color", "rgb(229, 231, 235)");
-      if (defaultZoom) {
-        const lines = await hint.evaluate(cell => {
-          const range = document.createRange();
-          range.selectNodeContents(cell);
-          return range.getClientRects().length;
-        });
-        expect(lines).toBe(1);
-      }
+      expect(await hint.innerText()).toBe(label);
       const height = await hint.evaluate(cell => cell.getBoundingClientRect().height);
-      expect(Math.abs(height - entryHeight * 0.75)).toBeLessThan(1);
+      expect(Math.abs(height - entryHeight * 1.5)).toBeLessThan(1);
     }
   };
-  await checkHints("Auto [Largest]");
+  await checkHints("Largest");
   await expect(field("wireAwg").locator("..")).toHaveCSS("background-color", "rgb(233, 234, 237)");
   await field("fromLocation").fill("J1 - 1");
   await field("toLocation").fill("J2 - 1");
@@ -107,9 +101,9 @@ test("User Assist builds a verified patchcord and remembers assisted fields acro
     }
   }
   await page.getByRole("radio", { name: /Smallest compatible/ }).check();
-  await checkHints("Auto [Smallest]");
+  await checkHints("Smallest");
   await page.getByRole("button", { name: "Zoom in" }).click();
-  await checkHints("Auto [Smallest]", false);
+  await checkHints("Smallest");
   await page.getByRole("button", { name: "Zoom out" }).click();
   await expect(field("wireAwg")).toHaveValue("20");
   await expect(page.getByTestId("wirelist-save-status")).toContainText("Saved at", { timeout: 15000 });

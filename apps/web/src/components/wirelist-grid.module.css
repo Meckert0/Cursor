@@ -230,7 +230,7 @@
 .assistInstructionRow {
   /* A normal row spans one line, both sets of padding, two input borders and one collapsed grid line. */
   --entry-height: calc(1lh + 2 * (var(--cell-padding-y) + var(--input-padding-y)) + 3px);
-  height: calc(0.75 * var(--entry-height));
+  height: calc(1.5 * var(--entry-height));
 }
 
 .table .assistInstructionRow td {
@@ -239,6 +239,7 @@
   padding: 0 2px;
   font-size: calc(11px * var(--wirelist-zoom));
   line-height: 1.1;
+  white-space: pre-line;
   text-align: center;
   vertical-align: middle;
   overflow-wrap: anywhere;

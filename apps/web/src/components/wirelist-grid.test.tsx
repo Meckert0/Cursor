@@ -74,7 +74,7 @@ describe("Wirelist User Assist controls", () => {
     };
     const view = render(<WirelistGrid {...props} />);
     const toggle = screen.getByRole("switch", { name: "User Assist" });
-    const instructions = /Enter location|Autofilled|Auto \[(Largest|Smallest)\]/;
+    const instructions = /Enter location|Autofilled/;
     const first = screen.getByLabelText("Wire/Patchcord P/N for run 1");
     const field = (key: string, index = 0) => document.querySelectorAll<HTMLInputElement>('[data-cell-key="' + key + '"]')[index];
     expect(toggle).not.toBeChecked();
@@ -92,7 +92,7 @@ describe("Wirelist User Assist controls", () => {
         const hint = row.cells[index].textContent;
         if (/^(From|To) Location/.test(label)) expect(hint).toBe("Enter location");
         else if (/^(From Contact|To Contact|Wire\/Patchcord|Length|Wire Color)/.test(label)) expect(hint).toBe("Autofilled");
-        else if (label === "Wire AWG") expect(hint).toBe("Auto [Largest]");
+        else if (label === "Wire AWG") expect(hint).toBe("Autofilled\n[Largest]");
         else expect(hint).toBe("");
       });
     }
@@ -120,7 +120,7 @@ describe("Wirelist User Assist controls", () => {
     fireEvent.click(screen.getByRole("button", { name: "AWG preference" }));
     expect(screen.getByRole("radio", { name: /Largest/ })).toBeChecked();
     fireEvent.click(screen.getByRole("radio", { name: /Smallest/ }));
-    for (const row of hints) expect(row).toHaveTextContent("Auto [Smallest]");
+    for (const row of hints) expect(row.textContent).toContain("Autofilled\n[Smallest]");
     expect(window.localStorage.getItem("wirelist-awg-preference")).toBe("smallest");
     fireEvent.paste(field("fromLocation", 1), { clipboardData: { getData: () => [
       ["J1-1", "", "", "", "", "", "", "", "J2-1"],

@@ -55,13 +55,37 @@ export function moduleAccessoryStatus(
   ]);
 }
 
+type FrameAccessoryHost = {
+  id: string;
+  category: string;
+  partNumber?: string;
+  partType?: string;
+  side?: string;
+};
+
+/**
+ * ITA housings such as 410128101 already include their backshell and cable clamp.
+ * A separate strain-relief plate does not fit those frames. Receiver frames stay open.
+ */
+export function itaFrameIncludesBackshell(frame: {
+  category?: string;
+  partType?: string;
+  side?: string;
+}): boolean {
+  if (frame.category && frame.category !== "frame") return false;
+  const partType = (frame.partType ?? "").trim().toUpperCase();
+  const side = (frame.side ?? "").trim().toUpperCase();
+  return partType === "ITA" || side === "ITA";
+}
+
 /** A frame plate or stand-off fits the housing even when no module is installed. */
 export function frameStrainReliefStatus(
-  frame: { id: string; category: string; partNumber?: string },
+  frame: FrameAccessoryHost,
   accessory: { id: string; category: string; partNumber: string },
   rules: readonly CompatibilityRule[]
 ): CompatStatus | undefined {
   if (frame.category !== "frame" || accessory.category !== "strain-relief") return undefined;
+  if (itaFrameIncludesBackshell(frame)) return "forbidden";
   const direct = FRAME_STRAIN_RELIEF_RELATIONSHIP_TYPES.map(relationshipType => compatibilityStatus({
     rules, parentPartId: frame.id, relationshipType, targetPartId: accessory.id, targetPartNumber: accessory.partNumber
   }));

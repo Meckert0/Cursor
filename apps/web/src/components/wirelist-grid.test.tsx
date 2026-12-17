@@ -91,7 +91,8 @@ describe("Wirelist User Assist controls", () => {
     expect(field("length")).toHaveValue("-");
     fireEvent.click(screen.getByRole("switch", { name: "Verifier Toggle" }));
     expect(first.closest("td")).toHaveClass(styles.cellValid);
-    expect(field("toContact").closest("td")).toHaveClass(styles.cellNonBomContact);
+    expect(field("fromContact").closest("td")).toHaveClass(styles.cellValid);
+    expect(field("toContact").closest("td")).toHaveClass(styles.cellValid);
     expect(field("toContact")).toHaveAccessibleDescription(/Pass — Contact is compatible/);
     fireEvent.change(field("wireAwg"), { target: { value: "24 AWG" } });
     expect(first).toHaveValue("7-103924104-012");
@@ -188,14 +189,19 @@ describe("WirelistGrid verifier", () => {
     expect(from.closest("td")).toHaveClass(styles.cellInvalid);
     expect(from).toHaveAccessibleDescription(/Pass — Contact is compatible\nFail — .*103.*parentheses.*BOM/);
     expect(from).toHaveValue("610110108");
-    expect(to.closest("td")).toHaveClass(styles.cellNonBomContact);
+    expect(to.closest("td")).toHaveClass(styles.cellValid);
     expect(to).toHaveAccessibleDescription(/Pass — Parentheses/);
     expect(screen.getByLabelText("From Contact for run 2")).not.toHaveAttribute("title");
+    fireEvent.click(toggle);
+    expect(to.closest("td")).toHaveClass(styles.cellNonBomContact);
+    expect(to).toHaveAccessibleDescription(/exclude this contact from the BOM/);
+    expect(to).toHaveValue("(610110101)");
     await act(() => vi.advanceTimersByTimeAsync(1000));
     expect(save).not.toHaveBeenCalled();
 
+    fireEvent.click(toggle);
     change(from, " (610110108) ");
-    expect(from.closest("td")).toHaveClass(styles.cellNonBomContact);
+    expect(from.closest("td")).toHaveClass(styles.cellValid);
     change(to, "(610110108)");
     expect(to.closest("td")).toHaveClass(styles.cellInvalid);
     expect(to).toHaveAccessibleDescription(/Fail — Contact is not compatible.*\nPass — Parentheses/);

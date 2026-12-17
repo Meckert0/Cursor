@@ -916,9 +916,8 @@ export function WirelistGrid({
                 : undefined;
               const contactCell = (value: string, check?: WirelistLocationVerification) => {
                 const excluded = isParenthesizedContact(value);
-                const warning = check?.state === "invalid" || check?.state === "partial";
                 return {
-                  className: excluded && !warning ? styles.cellNonBomContact : assistedClass(check?.state),
+                  className: excluded && !shouldVerify ? styles.cellNonBomContact : assistedClass(check?.state),
                   title: assistedTitle(check?.message ?? (excluded ? "Parentheses exclude this contact from the BOM." : null))
                 };
               };

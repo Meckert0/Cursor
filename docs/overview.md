@@ -15,6 +15,10 @@ The product is a TypeScript Fastify API plus a Next.js browser app. They share o
 
 Canvas and wirelist both `PATCH` the same revision snapshot. Saves send `expectedSnapshotHash`; a mismatch returns `409 SNAPSHOT_MISMATCH` and the UI asks the user to reload instead of overwriting the other surface.
 
+### Wirelist location colors
+
+From Location and To Location use the same color for every pin on a module. Each populated frame slot gets its own color, even when two slots hold the same part number. With the verifier on, the cell shows the check result and a strip along the left edge keeps the module color visible.
+
 ### Wirelist User Assist
 
 Turn on **User Assist** to fill the six light gray cells when you enter or paste positions and wire choices. Switching it on leaves existing runs alone. You can edit every cell. Assist remembers which values it supplied and preserves your manual choices when you change positions.

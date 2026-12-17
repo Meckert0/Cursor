@@ -20,6 +20,7 @@ import { buildWireLengthCalculator, verifyWireMeasurements } from "@/lib/wirelis
 import { buildColumnsCounted } from "@/lib/wirelist-columns-counted";
 import {
   buildConnectorPositionLookup,
+  buildWirelistLocationColor,
   buildWirelistNodeIds,
   filterPopulatedWirelistRows,
   isParenthesizedContact,
@@ -365,6 +366,7 @@ export function WirelistGrid({
     () => buildConnectorPositionLookup(connectorSource, connectorCatalog),
     [connectorSource, connectorCatalog]
   );
+  const locationColor = useMemo(() => buildWirelistLocationColor(connectorSource), [connectorSource]);
   const nodeIds = useMemo(() => buildWirelistNodeIds(effectiveSnapshot), [effectiveSnapshot]);
   const calculateLength = useMemo(
     () => verifierEnabled || assistEnabled ? buildWireLengthCalculator(baselineSnapshot, connectorCatalog, draftCanvas ?? baselineSnapshot) : null,
@@ -905,12 +907,15 @@ export function WirelistGrid({
               const awgCheck = measurements?.awg;
               const partCheck = measurements?.part;
               const lengthCheck = measurements?.length;
-              const fromCheck = shouldVerify
-                ? verifyWirelistLocation(row.fromLocation, connectorPositions)
-                : { state: "empty" as WirelistLocationState, message: null };
-              const toCheck = shouldVerify
-                ? verifyWirelistLocation(row.toLocation, connectorPositions)
-                : { state: "empty" as WirelistLocationState, message: null };
+              const locationCell = (value: string) => {
+                const color = locationColor(value);
+                const check = shouldVerify ? verifyWirelistLocation(value, connectorPositions) : undefined;
+                return {
+                  className: [color && styles.cellModule, check && verifierCellClass(check.state)].filter(Boolean).join(" "),
+                  style: color ? { "--module-color": color } as CSSProperties : undefined,
+                  title: check && wirelistLocationTitle(check)
+                };
+              };
               const contacts = shouldVerify
                 ? verifyWirelistContacts(row, connectorSource, contactCatalog, moduleContactCompat, contactRelationships)
                 : undefined;
@@ -952,9 +957,10 @@ export function WirelistGrid({
                     }}
                   />
                 </td>
-                <td className={verifierCellClass(fromCheck.state)} title={wirelistLocationTitle(fromCheck)}>
+                <td {...locationCell(row.fromLocation)}>
                   <input
                     value={row.fromLocation}
+                    aria-label={`From Location for run ${row.runNumber}`}
                     data-row-index={rowIndex}
                     data-cell-key="fromLocation"
                     onChange={(event) => updateCell(rowIndex, "fromLocation", event.target.value)}
@@ -1069,9 +1075,10 @@ export function WirelistGrid({
                     }}
                   />
                 </td>
-                <td className={verifierCellClass(toCheck.state)} title={wirelistLocationTitle(toCheck)}>
+                <td {...locationCell(row.toLocation)}>
                   <input
                     value={row.toLocation}
+                    aria-label={`To Location for run ${row.runNumber}`}
                     data-row-index={rowIndex}
                     data-cell-key="toLocation"
                     onChange={(event) => updateCell(rowIndex, "toLocation", event.target.value)}

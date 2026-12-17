@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { RevisionDto } from "./api";
 import {
   buildConnectorPositionLookup,
+  buildWirelistLocationColor,
   buildWirelistNodeIds,
   formatWirelistLocation,
   parseConnectorPinsField,
@@ -423,6 +424,36 @@ describe("frame slot wirelist names", () => {
     annotations: []
   };
 
+  it("colors module instances across pins, ignoring empty slots, frames and unknown locations", () => {
+    const [frame, standalone] = frameSnapshot.connectors;
+    const firstSlot = frame.slots![0];
+    const populated = { ...frame, slots: [
+      firstSlot,
+      { ...firstSlot, slotId: "B", reference: "Bank-X" },
+      { slotId: "C", reference: "J1C", pins: [] }
+    ] };
+    const color = buildWirelistLocationColor([populated, standalone]);
+    expect(color("J1A - 1")).toBeTruthy();
+    expect(color(" j1a-2 ")).toBe(color("J1A - 1"));
+    expect(color("BANK-X - A1/P")).toBe(color("Bank-X - 1"));
+    const colors = ["J1A - 1", "Bank-X - 1", "J2 - 1"].map(color);
+    expect(colors.every(Boolean)).toBe(true);
+    expect(new Set(colors).size).toBe(3);
+    const reordered = buildWirelistLocationColor([standalone, { ...populated, slots: [...populated.slots].reverse() }]);
+    expect(["J1A - 1", "Bank-X - 1", "J2 - 1"].map(reordered)).toEqual(colors);
+    for (const location of ["", "J1 - 1", "J1C - 1", "MISSING - 1"]) {
+      expect(color(location)).toBeUndefined();
+    }
+  });
+
+  it("keeps assigning distinct colors on large frames", () => {
+    const slots = Array.from({ length: 100 }, (_, index) => ({
+      slotId: String(index), reference: `P${index}`, partNumber: "MOD-A", pins: [{ id: "1", number: "1" }]
+    }));
+    const color = buildWirelistLocationColor([{ ...frameSnapshot.connectors[0], slots }]);
+    expect(new Set(slots.map(slot => color(slot.reference + " - 1"))).size).toBe(slots.length);
+  });
+
   it("resolves slot module names as distinct connectors without filling cells", () => {
     const rows = snapshotToWirelistRows(frameSnapshot);
     expect(rows[0]?.fromLocation).toBe("");
@@ -487,6 +518,9 @@ describe("frame slot wirelist names", () => {
       kind: "connector"
     });
     const positions = buildConnectorPositionLookup(singleSlot.connectors);
+    const color = buildWirelistLocationColor(singleSlot.connectors);
+    expect(color("J1 - 1")).toBeTruthy();
+    expect(color("J1A - 1")).toBeUndefined();
     expect(verifyWirelistLocation("J1 - 1", positions)).toMatchObject({ state: "valid", message: null });
     expect(verifyWirelistLocation("J1A - 1", positions)).toMatchObject({
       state: "invalid",

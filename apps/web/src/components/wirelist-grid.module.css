@@ -300,6 +300,14 @@
   background: #d1d5db;
 }
 
+.table tbody tr td.cellModule {
+  background: var(--module-color);
+}
+
+.table td.cellModule:is(.cellValid, .cellPartial, .cellInvalid) {
+  box-shadow: inset 6px 0 var(--module-color);
+}
+
 .table tbody tr td.cellValid {
   background: #c6efce !important;
 }
@@ -312,6 +320,7 @@
   background: #ffc7ce !important;
 }
 
+.table td.cellModule input:focus,
 .table td.cellNonBomContact input:focus,
 .table td.cellValid input:focus,
 .table td.cellPartial input:focus,

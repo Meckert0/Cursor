@@ -160,6 +160,25 @@ type SnapshotConnector = RevisionDto["snapshot"]["connectors"][number];
 type SnapshotJunction = NonNullable<RevisionDto["snapshot"]["junctions"]>[number];
 type SnapshotPinMapping = RevisionDto["snapshot"]["pinMappings"][number];
 
+/** Assign colors by installed module reference, independently of run order and pin number. */
+export function buildWirelistLocationColor(connectors: SnapshotConnector[]) {
+  const references = expandConnectorsForDetails(connectors)
+    .filter(module => !module.slotId || module.libraryComponentId || module.partNumber?.trim() || module.pins.length)
+    .map(module => module.reference.trim().toLowerCase())
+    .filter(Boolean)
+    .sort((a, b) => a.localeCompare(b, "en", { numeric: true }));
+
+  const colors = new Map<string, string>();
+  references.forEach((reference, index) => {
+    // Space neighboring modules by the golden angle. Vary lightness as hues get closer on large frames.
+    const hue = (198 + index * 137.508) % 360;
+    const lightness = [84, 75, 90][Math.floor(index / 8) % 3];
+    colors.set(reference, `hsl(${hue.toFixed(2)}, 76%, ${lightness}%)`);
+  });
+
+  return (location: string) => colors.get(parseWirelistLocation(location).connectorRef.toLowerCase());
+}
+
 export type ResolvedWirelistEndpoint = {
   nodeId: string;
   pinId: string;

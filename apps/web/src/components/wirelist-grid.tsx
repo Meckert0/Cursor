@@ -100,10 +100,21 @@ const SAVE_DEBOUNCE_MS = 800;
 const RETRY_DELAY_MS = 2000;
 const HISTORY_LIMIT = 30;
 
-function assistInstruction(id: keyof WirelistRow, preference: GaugePreference) {
+function assistInstruction(id: WirelistColumn["id"], preference: GaugePreference) {
+  if (id === "select" || !ASSIST_INPUTS.has(id)) return null;
   if (id === "fromLocation" || id === "toLocation") return "Enter location";
   if (id === "wireAwg") return preference === "largest" ? "Auto · Largest" : "Auto · Smallest";
   return "Autofill";
+}
+
+function AssistInstructionRow({ preference }: { preference: GaugePreference }) {
+  return (
+    <tr className={styles.assistInstructionRow}>
+      {WIRELIST_COLUMNS.map(({ id }) => (
+        <td key={id}>{assistInstruction(id, preference)}</td>
+      ))}
+    </tr>
+  );
 }
 
 function loadColumnWidths(): Record<string, number> {
@@ -885,9 +896,6 @@ export function WirelistGrid({
                   ) : (
                     column.label
                   )}
-                  {assistEnabled && column.id !== "select" && ASSIST_INPUTS.has(column.id) && (
-                    <span className={styles.assistInstruction}>{assistInstruction(column.id, preference)}</span>
-                  )}
                   {column.resizable ? (
                     <div
                       role="separator"
@@ -900,6 +908,7 @@ export function WirelistGrid({
                 </th>
               ))}
             </tr>
+            {assistEnabled && <AssistInstructionRow preference={preference} />}
           </thead>
           <tbody>
             {displayRows.map((row, rowIndex) => {
@@ -1173,6 +1182,11 @@ export function WirelistGrid({
             );
             })}
           </tbody>
+          {assistEnabled && (
+            <tfoot>
+              <AssistInstructionRow preference={preference} />
+            </tfoot>
+          )}
         </table>
       </div>
       {columnsCounted ? <WirelistColumnsCountedPanel counted={columnsCounted} /> : null}

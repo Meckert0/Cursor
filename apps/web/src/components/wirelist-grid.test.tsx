@@ -80,15 +80,22 @@ describe("Wirelist User Assist controls", () => {
     expect(toggle).not.toBeChecked();
     expect(screen.queryByText(instructions)).not.toBeInTheDocument();
     fireEvent.click(toggle);
-    expect(screen.getAllByText(instructions)).toHaveLength(8);
-    for (const name of [/^From Location/, /^To Location/]) {
-      expect(screen.getByRole("columnheader", { name })).toHaveTextContent("Enter location");
+    const table = first.closest("table")!;
+    const hints = [table.tHead!.rows[1], table.tFoot!.rows[0]];
+    const headers = Array.from(table.tHead!.rows[0].cells);
+    expect(table.tHead!.rows[0]).not.toHaveTextContent(instructions);
+    for (const row of hints) {
+      expect(row.cells).toHaveLength(headers.length);
+      expect(row.querySelector("input")).toBeNull();
+      headers.forEach((header, index) => {
+        const label = header.textContent ?? "";
+        const hint = row.cells[index].textContent;
+        if (/^(From|To) Location/.test(label)) expect(hint).toBe("Enter location");
+        else if (/^(From Contact|To Contact|Wire\/Patchcord|Length|Wire Color)/.test(label)) expect(hint).toBe("Autofill");
+        else if (label === "Wire AWG") expect(hint).toBe("Auto · Largest");
+        else expect(hint).toBe("");
+      });
     }
-    for (const name of [/^From Contact/, /^To Contact/, /^Wire\/Patchcord/, /^Length/, /^Wire Color/]) {
-      expect(screen.getByRole("columnheader", { name })).toHaveTextContent("Autofill");
-    }
-    const awgHeader = screen.getByRole("columnheader", { name: /^Wire AWG/ });
-    expect(awgHeader).toHaveTextContent("Auto · Largest");
     expect(first).toHaveValue("");
     expect(first.closest("tr")?.querySelectorAll("." + styles.cellAssisted)).toHaveLength(6);
     await act(() => vi.advanceTimersByTimeAsync(900));
@@ -113,7 +120,7 @@ describe("Wirelist User Assist controls", () => {
     fireEvent.click(screen.getByRole("button", { name: "AWG preference" }));
     expect(screen.getByRole("radio", { name: /Largest/ })).toBeChecked();
     fireEvent.click(screen.getByRole("radio", { name: /Smallest/ }));
-    expect(awgHeader).toHaveTextContent("Auto · Smallest");
+    for (const row of hints) expect(row).toHaveTextContent("Auto · Smallest");
     expect(window.localStorage.getItem("wirelist-awg-preference")).toBe("smallest");
     fireEvent.paste(field("fromLocation", 1), { clipboardData: { getData: () => [
       ["J1-1", "", "", "", "", "", "", "", "J2-1"],
@@ -127,6 +134,8 @@ describe("Wirelist User Assist controls", () => {
     fireEvent.click(screen.getByRole("button", { name: "Redo" }));
     fireEvent.click(toggle);
     expect(screen.queryByText(instructions)).not.toBeInTheDocument();
+    expect(table.tHead!.rows).toHaveLength(1);
+    expect(table.tFoot).toBeNull();
     expect(field("wirePartNumber", 2)).toHaveValue("7-103920104-012");
     await act(() => vi.advanceTimersByTimeAsync(1000));
     expect(save).toHaveBeenCalledOnce();

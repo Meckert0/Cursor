@@ -53,6 +53,13 @@ test("User Assist builds a verified patchcord and remembers assisted fields acro
   const assist = page.getByText("User Assist", { exact: true });
   const preference = page.getByRole("button", { name: "AWG preference" });
   await assist.click();
+  const table = field("wireAwg").locator("xpath=ancestor::table");
+  const entryHeight = await field("wireAwg").locator("..").evaluate(cell => cell.getBoundingClientRect().height);
+  for (const section of ["thead", "tfoot"]) {
+    const hint = table.locator(section).getByText("Auto · Largest");
+    await expect(hint).toHaveCSS("background-color", "rgb(229, 231, 235)");
+    expect(await hint.evaluate(cell => cell.getBoundingClientRect().height)).toBeLessThan(entryHeight);
+  }
   await expect(field("wireAwg").locator("..")).toHaveCSS("background-color", "rgb(233, 234, 237)");
   await field("fromLocation").fill("J1 - 1");
   await field("toLocation").fill("J2 - 1");

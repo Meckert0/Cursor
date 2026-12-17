@@ -225,11 +225,14 @@
   color: #fff;
 }
 
-.assistInstruction {
-  display: block;
-  margin-top: 3px;
+.table .assistInstructionRow td {
+  background: #e5e7eb;
+  color: #4b5563;
+  padding: calc(2px * var(--wirelist-zoom)) calc(4px * var(--wirelist-zoom));
   font-size: calc(11px * var(--wirelist-zoom));
-  font-weight: 400;
+  line-height: 1.25;
+  text-align: center;
+  vertical-align: middle;
   overflow-wrap: anywhere;
 }
 

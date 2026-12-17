@@ -1,7 +1,7 @@
 import { compatibilityStatus, type CompatibilityRule } from "../../../../src/domain/compatibility-rules";
 import type { WireAttributes } from "../../../../src/domain/library";
 import { contactWireFit, parseWireAwg, wireConstruction, type LibraryCompatibility } from "../../../../src/domain/library-compatibility";
-import { parsePatchcordCodes } from "../../../../src/domain/tubing-rules";
+import { FLYING_LEAD_CODE, parsePatchcordCodes } from "../../../../src/domain/tubing-rules";
 import type { WireAssistField } from "../../../../src/domain/types";
 import type { LibraryComponentDto as Part, RevisionDto } from "./api";
 import {
@@ -57,6 +57,7 @@ function fits(contact: Part, wire: ReturnType<typeof wireOption>, rules: Compati
 }
 
 function uniqueCode(parts: Part[], field: "contactCode" | "patchcordCode", code: unknown): code is string {
+  if (field === "contactCode" && code === FLYING_LEAD_CODE) return false;
   return typeof code === "string" && /^\d{3}$/.test(code) &&
     parts.filter(part => part.attributes[field] === code).length === 1;
 }
@@ -76,6 +77,11 @@ export function buildWireAssist(input: AssistInputs) {
     });
   const contactsByPosition = new Map<string, Part[]>();
   function choices(location: string, manual: string, code?: string) {
+    // A flying lead may be left bare or fitted with a separately purchased contact.
+    if (code === FLYING_LEAD_CODE) {
+      if (!manual.trim()) return undefined;
+      code = undefined;
+    }
     const ref = key(location);
     let allowed = contactsByPosition.get(ref);
     if (!allowed) {
@@ -124,13 +130,13 @@ export function buildWireAssist(input: AssistInputs) {
       if (manualGauge && manualGauge !== normalizeWireGauge(wire.gauge)) continue;
       if (row.wireColor.trim() && colorKey(row.wireColor) !== colorKey(wire.color)) continue;
 
-      const first = from.find(c => fits(c, wire, input.wireRelationships));
-      if (!first) continue;
-      const last = to.find(c => fits(c, wire, input.wireRelationships));
-      if (!last) continue;
+      const first = from?.find(c => fits(c, wire, input.wireRelationships));
+      if (from && !first) continue;
+      const last = to?.find(c => fits(c, wire, input.wireRelationships));
+      if (to && !last) continue;
 
-      const fromCode = first.attributes.contactCode;
-      const toCode = last.attributes.contactCode;
+      const fromCode = first?.attributes.contactCode;
+      const toCode = last?.attributes.contactCode;
       const canBuild = !manualPart && editing !== "wirePartNumber" &&
         (row.length.trim() === "-" || (!row.length.trim() && editing !== "length")) &&
         inches !== undefined && Number.isInteger(inches) && inches > 0 && inches <= 999 &&
@@ -139,8 +145,8 @@ export function buildWireAssist(input: AssistInputs) {
       const isPatch = !!patch || canBuild;
       fill("wireAwg", wire.gauge);
       fill("wireColor", wire.color);
-      fill("fromContact", isPatch ? `(${first.partNumber})` : first.partNumber);
-      fill("toContact", isPatch ? `(${last.partNumber})` : last.partNumber);
+      if (first) fill("fromContact", isPatch ? `(${first.partNumber})` : first.partNumber);
+      if (last) fill("toContact", isPatch ? `(${last.partNumber})` : last.partNumber);
       fill("wirePartNumber", canBuild
         ? `7-${fromCode}${wireCode}${toCode}-${String(inches).padStart(3, "0")}`
         : wire.part.partNumber);
@@ -149,7 +155,7 @@ export function buildWireAssist(input: AssistInputs) {
       return inches === undefined && !isPatch ? incomplete(message) : row;
     }
     setLength(!!patch);
-    return incomplete(!from.length || !to.length
+    return incomplete(from?.length === 0 || to?.length === 0
       ? "No approved contact matches one or both positions and the entered values."
       : "No compatible wire matches both contacts and the entered values.");
   };

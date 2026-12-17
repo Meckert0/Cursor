@@ -1,4 +1,4 @@
-import { inspectWireDiameter, parsePatchcordPartNumber, resolveWirePart } from "../../../../src/domain/tubing-rules";
+import { FLYING_LEAD_CODE, inspectWireDiameter, parsePatchcordCodes, parsePatchcordPartNumber, resolveWirePart } from "../../../../src/domain/tubing-rules";
 import { isWireGauge } from "../../../../src/domain/catalog-attributes";
 import { compatibilityStatus } from "../../../../src/domain/compatibility-rules";
 import { isSimHost } from "./sim-modules";
@@ -865,6 +865,7 @@ function findModuleForLocation(
 
 const CONTACT_NOT_FOUND = "Contact part number not found";
 const CONTACT_POSITION_MESSAGE = "Contact is not compatible with this position";
+const PARENTHESIZED_CONTACT = /^\(([^()]+)\)$/;
 
 export function wirelistContactTitle(check: WirelistLocationVerification): string | undefined {
   if (check.state === "empty") return undefined;
@@ -873,6 +874,36 @@ export function wirelistContactTitle(check: WirelistLocationVerification): strin
     ? "Pass — Contact is compatible"
     : `${check.state === "invalid" ? "Fail" : "Unchecked"} — ${check.message}`;
   return `Pass — Contact part number found\n${compatibility}`;
+}
+
+/** Check each end independently so a flying lead never exempts the opposite end. */
+export function verifyWirelistContacts(
+  row: Pick<WirelistRow, "wirePartNumber" | "fromContact" | "toContact" | "fromLocation" | "toLocation">,
+  connectors: RevisionDto["snapshot"]["connectors"],
+  contactCatalog: Array<{ id: string; partNumber: string }>,
+  moduleContactCompat: WirelistContactCompatRow[],
+  contactRelationships: WirelistContactRelationshipRow[]
+) {
+  const patch = parsePatchcordCodes(row.wirePartNumber);
+  function checkEnd(value: string, location: string, code?: string): WirelistLocationVerification {
+    const check = verifyWirelistContact(value, location, connectors, contactCatalog, moduleContactCompat, contactRelationships);
+    const title = wirelistContactTitle(check);
+    if (!code || code === FLYING_LEAD_CODE) return { state: check.state, message: title ?? null };
+
+    const wrapped = !!value.trim().match(PARENTHESIZED_CONTACT)?.[1].trim();
+    const inclusion = wrapped
+      ? "Pass — Parentheses exclude the included patchcord contact from the BOM."
+      : `Fail — The patchcord includes contact code ${code}. Put the contact part number in parentheses so the BOM does not count it twice.`;
+    return {
+      state: wrapped ? check.state : "invalid",
+      message: title ? `${title}\n${inclusion}` : inclusion
+    };
+  }
+
+  return {
+    from: checkEnd(row.fromContact, row.fromLocation, patch?.fromCode),
+    to: checkEnd(row.toContact, row.toLocation, patch?.toCode)
+  };
 }
 
 export function verifyWirelistContact(
@@ -889,7 +920,7 @@ export function verifyWirelistContact(
   moduleContactCompat: WirelistContactCompatRow[],
   contactRelationships: WirelistContactRelationshipRow[] = []
 ): WirelistLocationVerification {
-  const trimmedContact = contactValue.trim().replace(/^\(([^()]+)\)$/, "$1").trim();
+  const trimmedContact = contactValue.trim().replace(PARENTHESIZED_CONTACT, "$1").trim();
   if (!trimmedContact) {
     return { state: "empty", message: null };
   }

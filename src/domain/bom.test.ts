@@ -5,9 +5,8 @@ import { validateSnapshot } from "./validator.js";
 import { makePart } from "./part-test-helpers.js";
 import type { Revision } from "./types.js";
 
-test("a coded patchcord resolves once as an assembly with included contacts", () => {
-  const revision = fullyAccessorizedRevision();
-  const lookup = createLibraryLookup([
+function patchcordLookup() {
+  return createLibraryLookup([
     makePart({ category: "contact", id: "from", partNumber: "610113145", family: "Twinax", description: "ITA",
       attributes: { contactCode: "401", acceptedFamilies: [], acceptedGauges: ["22 ST/P"] } }),
     makePart({ category: "contact", id: "to", partNumber: "610113144", family: "Twinax", description: "Receiver",
@@ -15,6 +14,11 @@ test("a coded patchcord resolves once as an assembly with included contacts", ()
     makePart({ category: "wire", id: "wire", partNumber: "888177", family: "Pair", description: "Shielded twisted pair",
       attributes: { patchcordCode: "492", awg: "22", construction: "shielded_twisted_pair", color: "White/White-Blue" } })
   ]);
+}
+
+test("a coded patchcord resolves once as an assembly with included contacts", () => {
+  const revision = fullyAccessorizedRevision();
+  const lookup = patchcordLookup();
   revision.snapshot.paths = [{
     id: "p1", fromConnectorId: "c1", toConnectorId: "c2", pathType: "wire", wirelistManaged: true,
     wirePartNumber: "7-401492402-018", wireLengthText: "-", wireAwg: "22",
@@ -30,6 +34,30 @@ test("a coded patchcord resolves once as an assembly with included contacts", ()
   assert.equal(bom.lines.some(line => line.category === "contact"), false);
   const issues = validateSnapshot(revision.snapshot, { libraryLookup: lookup }).results;
   assert.ok(!issues.some(issue => issue.entityId === "p1" && ["RULE_LIBRARY_PART_NOT_FOUND", "RULE_WIRE_AWG_INCOMPATIBLE"].includes(issue.code)));
+});
+
+test("a flying lead needs no catalog contact and separately fitted contacts remain on the BOM", () => {
+  const lookup = patchcordLookup();
+  const revision = fullyAccessorizedRevision();
+  for (const [wirePartNumber, fromContact, toContact] of [
+    ["7-000492402-018", "610113145", "(610113144)"],
+    ["7-401492000-018", "(610113145)", "610113144"],
+    ["7-000492000-018", "", ""]
+  ]) {
+    revision.snapshot.paths = [{
+      id: "p1", fromConnectorId: "c1", toConnectorId: "c2", pathType: "wire", wirelistManaged: true,
+      wirePartNumber, fromContact, toContact
+    }];
+    const { lines } = buildBom(revision, lookup);
+    const assembly = lines.find(line => line.category === "wire");
+    assert.equal(assembly?.partNumber, wirePartNumber);
+    assert.equal(assembly?.resolution, "resolved");
+    assert.equal(assembly?.quantity, 1);
+    const contacts = lines.filter(line => line.category === "contact");
+    assert.deepEqual(contacts.map(line => line.partNumber), [fromContact, toContact].filter(n => n && !n.startsWith("(")));
+    const issues = validateSnapshot(revision.snapshot, { libraryLookup: lookup }).results;
+    assert.ok(!issues.some(issue => issue.entityId === "p1" && issue.code === "RULE_LIBRARY_PART_NOT_FOUND"));
+  }
 });
 
 function fullyAccessorizedRevision(): Revision {

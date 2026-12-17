@@ -65,6 +65,23 @@ test("User Assist builds a verified patchcord and remembers assisted fields acro
   await expect(field("wirePartNumber").locator("..")).toHaveCSS("background-color", "rgb(198, 239, 206)");
   await expect(field("wireAwg")).toHaveAttribute("title", /Pass .*patchcord wire code 620/);
   await preference.click();
+  const menu = page.getByRole("group", { name: "AWG preference" });
+  await expect(menu).toBeVisible();
+  for (const width of [390, 641, 1280]) {
+    await page.setViewportSize({ width, height: 800 });
+    const [box, heading, largest, smallest] = await menu.evaluate(element =>
+      [element, ...element.querySelectorAll("legend, label")].map(item => item.getBoundingClientRect().toJSON())
+    );
+    expect(box.left).toBeGreaterThanOrEqual(0);
+    expect(box.right).toBeLessThanOrEqual(width);
+    expect(largest.top).toBeGreaterThanOrEqual(heading.bottom);
+    expect(smallest.top).toBeGreaterThanOrEqual(largest.bottom);
+    for (const option of [largest, smallest]) {
+      expect(option.left).toBeGreaterThanOrEqual(box.left);
+      expect(option.right).toBeLessThanOrEqual(box.right);
+      expect(option.bottom).toBeLessThanOrEqual(box.bottom);
+    }
+  }
   await page.getByRole("radio", { name: /Smallest compatible/ }).check();
   await expect(field("wireAwg")).toHaveValue("20");
   await expect(page.getByTestId("wirelist-save-status")).toContainText("Saved at", { timeout: 15000 });

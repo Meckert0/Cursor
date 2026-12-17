@@ -149,6 +149,7 @@
 }
 
 .assistMenu label {
+  clear: left;
   display: flex;
   align-items: center;
   white-space: nowrap;
@@ -157,13 +158,14 @@
   padding: 5px 0;
 }
 
-@media (max-width: 640px) {
+@media (max-width: 768px) {
+  .assistControls {
+    width: min(260px, 100%);
+  }
+
   .assistMenu {
-    right: auto;
-    left: 0;
-    max-width: calc(100vw - 64px);
     min-width: 0;
-    width: 280px;
+    width: 100%;
   }
 
   .assistMenu label {

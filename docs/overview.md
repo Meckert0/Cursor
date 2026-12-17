@@ -23,6 +23,8 @@ Use the arrow beside **User Assist** to choose the thickest compatible conductor
 
 Assist adds the applicable ITA frame allowances to the measured canvas route. With unique From, wire and To codes and a whole length of 1–999 inches, it builds a `7-XXXXXXXXX-XXX` patchcord, puts `-` in Length and wraps the supplied contacts in parentheses so purchasing counts the assembly once. Otherwise it uses bulk wire and the exact measured length when available. Hover over a gray cell for an explanation when a run cannot be completed.
 
+With **Verifier Toggle** on, a missing or unparenthesized contact included in a patchcord turns red. Hover over the cell to see the reason. A contact code of `000` marks a flying lead. For example, on `7-103920000-012`, enter `(610110108)` in From Contact. Leave To Contact blank or enter a separately purchased contact without parentheses so it appears on the BOM.
+
 ## Domain model
 
 Hierarchy:

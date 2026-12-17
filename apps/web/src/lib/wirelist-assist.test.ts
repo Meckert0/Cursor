@@ -115,6 +115,24 @@ describe("Wirelist User Assist", () => {
     expect(override.assistedFields).not.toContain("wireColor");
   });
 
+  it("leaves a 000 end open and counts a manually added flying-lead contact separately", () => {
+    const complete = assist();
+    const open = complete({ ...row, wirePartNumber: "7-000492402-018" });
+    expect(open).toMatchObject({ fromContact: "", toContact: "(610113144)", wireAwg: "22", length: "-" });
+    expect(open.assistHint).toBeUndefined();
+    const terminated = complete({ ...open, fromContact: "610113145" });
+    expect(terminated.fromContact).toBe("610113145");
+    const counts = buildColumnsCounted([terminated]);
+    expect(counts.bomContacts).toMatchObject([{ value: "610113145", qty: 1 }]);
+    expect(counts.nonBomItems).toMatchObject([{ value: "(610113144)", qty: 1 }]);
+    expect(complete({ ...row, wirePartNumber: "7-401492000-018" })).toMatchObject({
+      fromContact: "(610113145)", toContact: "", wireAwg: "22"
+    });
+    expect(complete({ ...row, wirePartNumber: "7-000492000-018" })).toMatchObject({
+      fromContact: "", toContact: "", wireAwg: "22"
+    });
+  });
+
   it("uses exact bulk wire length if no three-digit length or code is available", () => {
     for (const inches of [18.25, 1000, undefined]) {
       const result = assist({ calculateLength: () => ({ inches, message: "No route" }) })(row);

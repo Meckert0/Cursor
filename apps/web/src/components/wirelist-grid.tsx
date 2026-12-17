@@ -25,9 +25,8 @@ import {
   nextWireRowId,
   snapshotToWirelistRows,
   validateWirelistRows,
-  verifyWirelistContact,
+  verifyWirelistContacts,
   verifyWirelistLocation,
-  wirelistContactTitle,
   wirelistLocationTitle,
   wirelistRowsToSnapshot,
   type WirelistContactRelationshipRow,
@@ -910,26 +909,11 @@ export function WirelistGrid({
               const toCheck = shouldVerify
                 ? verifyWirelistLocation(row.toLocation, connectorPositions)
                 : { state: "empty" as WirelistLocationState, message: null };
-              const fromContactCheck = shouldVerify
-                ? verifyWirelistContact(
-                    row.fromContact,
-                    row.fromLocation,
-                    connectorSource,
-                    contactCatalog,
-                    moduleContactCompat,
-                    contactRelationships
-                  )
-                : { state: "empty" as WirelistLocationState, message: null };
-              const toContactCheck = shouldVerify
-                ? verifyWirelistContact(
-                    row.toContact,
-                    row.toLocation,
-                    connectorSource,
-                    contactCatalog,
-                    moduleContactCompat,
-                    contactRelationships
-                  )
-                : { state: "empty" as WirelistLocationState, message: null };
+              const contacts = shouldVerify
+                ? verifyWirelistContacts(row, connectorSource, contactCatalog, moduleContactCompat, contactRelationships)
+                : undefined;
+              const fromContactTitle = assistedTitle(contacts?.from.message);
+              const toContactTitle = assistedTitle(contacts?.to.message);
               return (
               <tr
                 key={row.id}
@@ -972,9 +956,12 @@ export function WirelistGrid({
                     }}
                   />
                 </td>
-                <td className={assistedClass(fromContactCheck.state)} title={assistedTitle(wirelistContactTitle(fromContactCheck))}>
+                <td className={assistedClass(contacts?.from.state)} title={fromContactTitle}>
                   <input
                     value={row.fromContact}
+                    aria-label={`From Contact for run ${row.runNumber}`}
+                    aria-invalid={contacts?.from.state === "invalid" ? true : undefined}
+                    title={fromContactTitle}
                     data-row-index={rowIndex}
                     data-cell-key="fromContact"
                     onChange={(event) => updateCell(rowIndex, "fromContact", event.target.value)}
@@ -1086,9 +1073,12 @@ export function WirelistGrid({
                     }}
                   />
                 </td>
-                <td className={assistedClass(toContactCheck.state)} title={assistedTitle(wirelistContactTitle(toContactCheck))}>
+                <td className={assistedClass(contacts?.to.state)} title={toContactTitle}>
                   <input
                     value={row.toContact}
+                    aria-label={`To Contact for run ${row.runNumber}`}
+                    aria-invalid={contacts?.to.state === "invalid" ? true : undefined}
+                    title={toContactTitle}
                     data-row-index={rowIndex}
                     data-cell-key="toContact"
                     onChange={(event) => updateCell(rowIndex, "toContact", event.target.value)}

@@ -688,6 +688,9 @@ export function readWireOverallDiameterIn(part: DiameterPart | undefined): numbe
   return inspectWireDiameter(part).diameterIn;
 }
 
+/** Only a contact position can designate an unterminated end. */
+export const FLYING_LEAD_CODE = "000";
+
 /** Keep the three-digit catalog code intact while interpreting the suffix in inches. */
 export function parsePatchcordCodes(partNumber?: string) {
   const bare = partNumber?.trim().replace(/^\((.*)\)$/, "$1").trim();

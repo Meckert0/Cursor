@@ -6,6 +6,7 @@ import { isCableSectionPath, isWireRunPath, pinMappedPathIds } from "./path-role
 import {
   calculateHarnessShrinkTubing,
   computeCableSectionBundleDiameters,
+  FLYING_LEAD_CODE,
   lookupWireOverallDiameterIn,
   parsePatchcordCodes,
   selectSleeveTubeBraidForBundleDiameter
@@ -113,17 +114,22 @@ export function createLibraryLookup(
   };
 }
 
-/** Custom 7- assemblies are identified by three catalog parts, not a bulk-wire ID. */
+/** A custom 7- assembly includes the wire and any factory-terminated ends. */
 export function resolvePatchcordAssembly(lookup: LibraryLookup, partNumber?: string) {
   const codes = parsePatchcordCodes(partNumber);
   if (!codes || !lookup.listByCategory) return undefined;
   const wires = lookup.listByCategory("wire").filter(isWirePart)
     .filter(w => w.attributes.patchcordCode === codes.wireCode);
+  if (wires.length !== 1) return undefined;
   const contacts = lookup.listByCategory("contact").filter(isContactPart);
-  const from = contacts.filter(c => c.attributes.contactCode === codes.fromCode);
-  const to = contacts.filter(c => c.attributes.contactCode === codes.toCode);
-  if (wires.length !== 1 || from.length !== 1 || to.length !== 1) return undefined;
-  return { wire: wires[0], from: from[0], to: to[0], lengthIn: codes.lengthIn };
+  const includedContacts = [];
+  for (const code of [codes.fromCode, codes.toCode]) {
+    if (code === FLYING_LEAD_CODE) continue;
+    const matches = contacts.filter(c => c.attributes.contactCode === code);
+    if (matches.length !== 1) return undefined;
+    includedContacts.push(matches[0]);
+  }
+  return { wire: wires[0], includedContacts, lengthIn: codes.lengthIn };
 }
 
 function normalizePartNumber(value: string | undefined): string {
@@ -670,7 +676,7 @@ export function buildBom(revision: Revision, lookup: LibraryLookup): BomResult {
         quantity,
         unit,
         resolution: assembly
-          ? [assembly.wire, assembly.from, assembly.to].map(resolutionFor).find(value => value !== "resolved") ?? "resolved"
+          ? [assembly.wire, ...assembly.includedContacts].map(resolutionFor).find(value => value !== "resolved") ?? "resolved"
           : resolutionFor(component),
         libraryComponentId: assembly ? undefined : component?.id ?? path.wireComponentId,
         designRef: `run:${path.runNumber ?? path.id}`,

@@ -127,6 +127,76 @@ describe("Wirelist User Assist controls", () => {
 });
 
 describe("WirelistGrid verifier", () => {
+  it("requires parentheses only at included patchcord ends and preserves the existing contact checks", async () => {
+    vi.useFakeTimers();
+    const data = snapshot();
+    data.connectors[0].libraryComponentId = "ita";
+    data.connectors.push({ id: "c2", reference: "J2", libraryComponentId: "rcv", pins: [{ id: "1", number: "1" }] });
+    Object.assign(data.paths[0], {
+      toLocation: "J2 - 1", wirePartNumber: "7-103920104-012", fromContact: "610110108", toContact: "(610110101)"
+    });
+    const save = vi.fn(async ({ snapshot }: { snapshot: RevisionDto["snapshot"] }) => ({ ok: true, snapshot }));
+    render(
+      <WirelistGrid
+        revisionId="rev-included-contacts" initialSnapshot={data} initialSnapshotHash="hash"
+        wireCatalog={[]} connectorCatalog={[]}
+        contactCatalog={["610110108", "610110101"].map(part => ({ ...wire(part, {}), category: "contact" }))}
+        moduleContactCompat={[
+          { modulePartId: "ita", contactPartId: "610110108", status: "allowed" },
+          { modulePartId: "rcv", contactPartId: "610110101", status: "allowed" },
+          { modulePartId: "rcv", contactPartId: "610110108", status: "forbidden" }
+        ]}
+        importWirelistAction={async () => ({ ok: false })} exportWirelistAction={async () => ({ ok: false })}
+        saveWirelistAction={save}
+      />
+    );
+    const toggle = screen.getByRole("switch", { name: "Verifier Toggle" });
+    const part = screen.getByLabelText("Wire/Patchcord P/N for run 1");
+    const from = screen.getByLabelText("From Contact for run 1");
+    const to = screen.getByLabelText("To Contact for run 1");
+    const change = (input: HTMLElement, value: string) => fireEvent.change(input, { target: { value } });
+    expect(from).not.toHaveAttribute("title");
+    fireEvent.click(toggle);
+    expect(from.closest("td")).toHaveClass(styles.cellInvalid);
+    expect(from).toHaveAccessibleDescription(/Pass — Contact is compatible\nFail — .*103.*parentheses.*BOM/);
+    expect(from).toHaveValue("610110108");
+    expect(to.closest("td")).toHaveClass(styles.cellValid);
+    expect(to).toHaveAccessibleDescription(/Pass — Parentheses/);
+    expect(screen.getByLabelText("From Contact for run 2")).not.toHaveAttribute("title");
+    await act(() => vi.advanceTimersByTimeAsync(1000));
+    expect(save).not.toHaveBeenCalled();
+
+    change(from, " (610110108) ");
+    expect(from.closest("td")).toHaveClass(styles.cellValid);
+    change(to, "(610110108)");
+    expect(to).toHaveAccessibleDescription(/Fail — Contact is not compatible.*\nPass — Parentheses/);
+    for (const value of ["610110101", "(610110101", "()", "( )", ""]) {
+      change(to, value);
+      expect(to).toHaveAttribute("aria-invalid", "true");
+      expect(to).toHaveAccessibleDescription(/Fail — .*104.*parentheses/);
+    }
+    change(part, "(7-103920000-012)");
+    expect(to.closest("td")).not.toHaveClass(styles.cellInvalid);
+    expect(to).not.toHaveAttribute("title");
+    change(to, "610110101");
+    expect(to.closest("td")).toHaveClass(styles.cellValid);
+    change(from, "610110108");
+    expect(from).toHaveAttribute("aria-invalid", "true");
+    change(part, "7-000920104-012");
+    expect(from.closest("td")).toHaveClass(styles.cellValid);
+    expect(to).toHaveAttribute("aria-invalid", "true");
+    change(part, "7-000920000-012");
+    expect(to.closest("td")).toHaveClass(styles.cellValid);
+    change(to, "UNKNOWN");
+    expect(to).toHaveAccessibleDescription(/Fail — Contact part number not found/);
+    change(part, "7-103920104-012");
+    fireEvent.click(toggle);
+    expect(from).not.toHaveAttribute("aria-invalid");
+    expect(to).not.toHaveAttribute("title");
+    await act(() => vi.advanceTimersByTimeAsync(1000));
+    expect(save.mock.calls[0][0].snapshot.paths[0]).toMatchObject({ fromContact: "610110108", toContact: "UNKNOWN" });
+  });
+
   it("explains wire diameter errors only on real runs while enabled and still autosaves", async () => {
     vi.useFakeTimers();
     const save = vi.fn(async ({ snapshot }: { snapshot: RevisionDto["snapshot"] }) => ({ ok: true, snapshot }));

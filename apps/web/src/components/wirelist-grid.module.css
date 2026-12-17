@@ -110,13 +110,6 @@
   align-items: center;
 }
 
-.assistInstructions {
-  margin: 0;
-  color: #334155;
-  font-size: 13px;
-  line-height: 1.5;
-}
-
 .toolbar .assistArrow {
   color: #334155;
   background: transparent;
@@ -230,6 +223,14 @@
   font-size: calc(12px * var(--wirelist-zoom));
   font-weight: 600;
   color: #fff;
+}
+
+.assistInstruction {
+  display: block;
+  margin-top: 3px;
+  font-size: calc(11px * var(--wirelist-zoom));
+  font-weight: 400;
+  overflow-wrap: anywhere;
 }
 
 .table tbody tr:nth-child(odd) td {

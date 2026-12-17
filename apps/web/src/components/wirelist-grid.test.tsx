@@ -74,13 +74,21 @@ describe("Wirelist User Assist controls", () => {
     };
     const view = render(<WirelistGrid {...props} />);
     const toggle = screen.getByRole("switch", { name: "User Assist" });
-    const instructions = /Fill in From Location and To Location.*grey columns.*AWG preference/;
+    const instructions = /Enter location|Autofill|Auto ·/;
     const first = screen.getByLabelText("Wire/Patchcord P/N for run 1");
     const field = (key: string, index = 0) => document.querySelectorAll<HTMLInputElement>('[data-cell-key="' + key + '"]')[index];
     expect(toggle).not.toBeChecked();
     expect(screen.queryByText(instructions)).not.toBeInTheDocument();
     fireEvent.click(toggle);
-    expect(screen.getByText(instructions)).toBeVisible();
+    expect(screen.getAllByText(instructions)).toHaveLength(8);
+    for (const name of [/^From Location/, /^To Location/]) {
+      expect(screen.getByRole("columnheader", { name })).toHaveTextContent("Enter location");
+    }
+    for (const name of [/^From Contact/, /^To Contact/, /^Wire\/Patchcord/, /^Length/, /^Wire Color/]) {
+      expect(screen.getByRole("columnheader", { name })).toHaveTextContent("Autofill");
+    }
+    const awgHeader = screen.getByRole("columnheader", { name: /^Wire AWG/ });
+    expect(awgHeader).toHaveTextContent("Auto · Largest");
     expect(first).toHaveValue("");
     expect(first.closest("tr")?.querySelectorAll("." + styles.cellAssisted)).toHaveLength(6);
     await act(() => vi.advanceTimersByTimeAsync(900));
@@ -105,6 +113,7 @@ describe("Wirelist User Assist controls", () => {
     fireEvent.click(screen.getByRole("button", { name: "AWG preference" }));
     expect(screen.getByRole("radio", { name: /Largest/ })).toBeChecked();
     fireEvent.click(screen.getByRole("radio", { name: /Smallest/ }));
+    expect(awgHeader).toHaveTextContent("Auto · Smallest");
     expect(window.localStorage.getItem("wirelist-awg-preference")).toBe("smallest");
     fireEvent.paste(field("fromLocation", 1), { clipboardData: { getData: () => [
       ["J1-1", "", "", "", "", "", "", "", "J2-1"],

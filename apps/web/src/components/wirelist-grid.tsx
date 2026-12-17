@@ -58,7 +58,7 @@ const CELL_KEYS: Array<keyof WirelistRow> = [
 ];
 
 type WirelistColumn = {
-  id: string;
+  id: keyof WirelistRow | "select";
   label: string;
   defaultWidth: number;
   resizable: boolean;
@@ -99,6 +99,12 @@ const ZOOM_STEP = 0.1;
 const SAVE_DEBOUNCE_MS = 800;
 const RETRY_DELAY_MS = 2000;
 const HISTORY_LIMIT = 30;
+
+function assistInstruction(id: keyof WirelistRow, preference: GaugePreference) {
+  if (id === "fromLocation" || id === "toLocation") return "Enter location";
+  if (id === "wireAwg") return preference === "largest" ? "Auto · Largest" : "Auto · Smallest";
+  return "Autofill";
+}
 
 function loadColumnWidths(): Record<string, number> {
   if (typeof window === "undefined") {
@@ -879,6 +885,9 @@ export function WirelistGrid({
                   ) : (
                     column.label
                   )}
+                  {assistEnabled && column.id !== "select" && ASSIST_INPUTS.has(column.id) && (
+                    <span className={styles.assistInstruction}>{assistInstruction(column.id, preference)}</span>
+                  )}
                   {column.resizable ? (
                     <div
                       role="separator"
@@ -1166,11 +1175,6 @@ export function WirelistGrid({
           </tbody>
         </table>
       </div>
-      {assistEnabled && (
-        <p className={styles.assistInstructions}>
-          Fill in From Location and To Location. User Assist autofills the grey columns based on your AWG preference.
-        </p>
-      )}
       {columnsCounted ? <WirelistColumnsCountedPanel counted={columnsCounted} /> : null}
     </section>
   );

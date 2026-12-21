@@ -2,14 +2,11 @@ import { PageHeader } from "@/components/page-header";
 import Link from "next/link";
 import { DetailsBomSection } from "@/components/details-bom-section";
 import { DetailsPurchasingBom } from "@/components/details-purchasing-bom";
-import { DetailsSummary } from "@/components/details-summary";
 import {
   getHarness,
   getRevision,
   getRevisionBom,
-  listLibraryComponents,
-  listModuleContactCompat,
-  listPartRelationships
+  listLibraryComponents
 } from "@/lib/api";
 import { requireSignedInUser } from "@/lib/auth";
 import styles from "./page.module.css";
@@ -33,10 +30,7 @@ export default async function HarnessDetailsPage({
     wireCatalog,
     sleeveCatalog,
     labelCatalog,
-    bom,
-    contactCatalog,
-    moduleContactCompat,
-    contactRelationships
+    bom
   ] = await Promise.all([
     getRevision(harness.currentRevisionId),
     listLibraryComponents({
@@ -67,13 +61,7 @@ export default async function HarnessDetailsPage({
       category: "label",
       isActive: true
     }),
-    getRevisionBom(harness.currentRevisionId),
-    listLibraryComponents({
-      category: "contact",
-      isActive: true
-    }),
-    listModuleContactCompat(),
-    listPartRelationships({ relationshipType: "CONTACT_ALLOWED" })
+    getRevisionBom(harness.currentRevisionId)
   ]);
   const connectorCatalog = [...moduleCatalog, ...frameCatalog];
 
@@ -86,7 +74,7 @@ export default async function HarnessDetailsPage({
           </div>
         </PageHeader>
 
-        <DetailsSummary
+        <DetailsPurchasingBom
           revisionId={detail.id}
           snapshot={detail.snapshot}
           connectorCatalog={connectorCatalog}
@@ -94,16 +82,6 @@ export default async function HarnessDetailsPage({
           strainReliefCatalog={strainReliefCatalog}
           wireCatalog={wireCatalog}
           sleeveCatalog={sleeveCatalog}
-          labelCatalog={labelCatalog}
-          contactCatalog={contactCatalog}
-          moduleContactCompat={moduleContactCompat}
-          contactRelationships={contactRelationships}
-        />
-        <DetailsPurchasingBom
-          revisionId={detail.id}
-          snapshot={detail.snapshot}
-          connectorCatalog={connectorCatalog}
-          wireCatalog={wireCatalog}
           labelCatalog={labelCatalog}
         />
 
@@ -118,7 +96,6 @@ export default async function HarnessDetailsPage({
           sleeveCatalog={sleeveCatalog}
           labelCatalog={labelCatalog}
           classNames={{
-            card: styles.card,
             bomTableWrap: styles.bomTableWrap,
             bomTable: styles.bomTable,
             bomUnresolved: styles.bomUnresolved

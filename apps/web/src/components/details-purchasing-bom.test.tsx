@@ -1,5 +1,5 @@
-import { render, screen } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { afterEach, describe, expect, it } from "vitest";
 import type { BomResponseDto, LibraryComponentDto, RevisionDto } from "@/lib/api";
 import {
   DetailsBomSection,
@@ -8,6 +8,13 @@ import {
   reconcileBomWithShrinkTubing
 } from "./details-bom-section";
 import { DetailsPurchasingBom } from "./details-purchasing-bom";
+
+afterEach(cleanup);
+
+const auditFields = {
+  createdByUserId: "user", createdAt: "2026-01-01",
+  lastEditedByUserId: "user", lastEditedAt: "2026-01-01", updatedAt: "2026-01-01"
+};
 
 const labelCatalog: LibraryComponentDto[] = [
   {
@@ -18,6 +25,7 @@ const labelCatalog: LibraryComponentDto[] = [
     description: 'Wraptor 0.75" cable label',
     isActive: true,
     isReviewed: true,
+    ...auditFields,
     stockStatus: "unknown",
     attributes: {
       labelStyle: "Wraptor",
@@ -35,6 +43,7 @@ const labelCatalog: LibraryComponentDto[] = [
     description: 'Wraptor 1.25" cable label',
     isActive: true,
     isReviewed: true,
+    ...auditFields,
     stockStatus: "unknown",
     attributes: {
       labelStyle: "Wraptor",
@@ -87,12 +96,88 @@ describe("DetailsPurchasingBom & DetailsBomSection", () => {
 
     const section = screen.getByTestId("details-labels-section");
     expect(section).toHaveTextContent("Cable labels");
-    expect(section).toHaveTextContent("3 total");
+    expect(section).toHaveTextContent("3 labels");
     expect(section).toHaveTextContent("424120");
     expect(section).toHaveTextContent("424122");
     expect(section).toHaveTextContent("section1");
-    expect(screen.queryByTestId("details-connectors-section")).not.toBeInTheDocument();
-    expect(screen.queryByRole("heading", { name: "Connector parts" })).not.toBeInTheDocument();
+    const markings = within(section).getByRole("list", { name: "Markings for 424120" });
+    expect(within(markings).getAllByRole("listitem")).toHaveLength(2);
+    expect(markings).toHaveTextContent("CBL-01");
+    expect(markings).toHaveTextContent("CBL-02");
+    expect(within(section).getByRole("list", { name: "Markings for 424122" })).toHaveTextContent("CBL-01A PWR");
+  });
+
+  it("groups each marking by part across sections and runs while keeping canvas quantities separate", () => {
+    const snapshot = makeSnapshot();
+    for (const [index, labelPartNumber] of ["424120", "-", " N/A ", "", "LBL-3"].entries()) {
+      snapshot.paths.push({
+        id: `wire-${index}`, pathType: "wire", wirelistManaged: true, runNumber: index + 1,
+        fromConnectorId: "c1", toConnectorId: "c2", wirePartNumber: "WIRE", labelPartNumber,
+        labelText: index === 0 ? "POWER\nA" : index === 4 ? "" : "Skip this"
+      });
+    }
+    const wireCatalog: LibraryComponentDto[] = [{
+      ...auditFields, id: "wire", category: "wire", family: "Wire", partNumber: "WIRE", description: "Wire",
+      isActive: true, isReviewed: true, stockStatus: "in_stock", attributes: { overallDia: 0.025 }
+    }];
+    render(<DetailsPurchasingBom revisionId="labels" snapshot={snapshot} labelCatalog={labelCatalog} wireCatalog={wireCatalog} />);
+    const labels = screen.getByTestId("details-labels-section");
+    expect(labels).toHaveTextContent("5 labels");
+    expect(labels).not.toHaveTextContent("Skip this");
+    expect(labels).toHaveTextContent("No marking");
+    const group = within(labels).getByRole("list", { name: "Markings for 424120" });
+    const entries = within(group).getAllByRole("listitem");
+    expect(entries).toHaveLength(3);
+    expect(entries[2]).toHaveTextContent("Run 1");
+    expect(entries[2].textContent).toContain("POWER\nA");
+    const parts = screen.getByRole("table", { name: "Combined canvas parts" });
+    expect(within(parts).getByText("424120").closest("tr")).toHaveTextContent("2 ea");
+    expect(parts).not.toHaveTextContent("LBL-3");
+  });
+
+  it("lists connector definitions in natural order and combines hardware in Parts", () => {
+    const snapshot = makeSnapshot();
+    snapshot.connectors = [
+      { id: "c1", reference: "J10", pins: [], partNumber: "MOD-1", backshellPartNumber: "BS-1" },
+      { id: "c2", reference: "J2", pins: [], partNumber: "FRAME", strainReliefPartNumber: "SR", slots: [
+        { slotId: "B", reference: "J2B", pins: [], partNumber: "MOD-1", backshellPartNumber: "BS-1" },
+        { slotId: "A", reference: "J2A", pins: [], partNumber: "MOD-2", simInserts: [
+          { slotId: "A1", occupiedSlotIds: ["A1"], libraryComponentId: "sim", partNumber: "SIM-1", pins: [] }
+        ] }
+      ] }
+    ];
+    render(<DetailsPurchasingBom revisionId="canvas" snapshot={snapshot} />);
+    const canvas = screen.getByTestId("details-canvas-section");
+    expect(within(canvas).getAllByRole("article").map(article => article.getAttribute("aria-label")))
+      .toEqual(["Frame J2", "Module J2A", "Module J2B", "Module J10"]);
+    const parts = screen.getByRole("table", { name: "Combined canvas parts" });
+    for (const pn of ["MOD-1", "BS-1"]) {
+      expect(within(parts).getByText(pn).closest("tr")).toHaveTextContent("2 ea");
+    }
+    expect(parts).toHaveTextContent("SIM-1");
+    expect(parts).toHaveTextContent("SR");
+    expect(canvas).not.toHaveTextContent(/Cable sections|Endpoint totals|Cable section totals|compatible contacts/i);
+  });
+
+  it("opens and closes all four sections independently", () => {
+    const snapshot = makeSnapshot();
+    const bom = { revisionId: "rev", libraryVersion: "v1", lines: [], summary: { resolved: 0, unresolved: 0, totalLines: 0 } };
+    const { container } = render(<>
+      <DetailsPurchasingBom revisionId="rev" snapshot={snapshot} />
+      <DetailsBomSection revisionId="rev" snapshot={snapshot} bom={bom} connectorCatalog={[]}
+        wireCatalog={[]} labelCatalog={[]} classNames={{ bomTableWrap: "", bomTable: "", bomUnresolved: "" }} />
+    </>);
+    const sections = [...container.querySelectorAll("details")];
+    expect(sections.map(section => section.querySelector("summary h2")?.textContent))
+      .toEqual(["Canvas", "Wirelist", "Labels", "Bill of Materials"]);
+    for (const section of sections) {
+      const summary = section.querySelector("summary")!;
+      fireEvent.click(summary);
+      expect(section.open).toBe(false);
+      expect(sections.filter(other => other.open)).toHaveLength(3);
+      fireEvent.click(summary);
+      expect(section.open).toBe(true);
+    }
   });
 
   it("reconciles unsaved local-draft canvas labels into the Full BOM", () => {
@@ -151,6 +236,7 @@ describe("DetailsPurchasingBom & DetailsBomSection", () => {
         description: "Expandable sleeving, > 1 and <= 2 in",
         isActive: true,
         isReviewed: true,
+        ...auditFields,
         stockStatus: "unknown",
         attributes: { sizeRanges: [{ minDia: 1, maxDia: 2, minInclusive: false }] }
       },
@@ -162,6 +248,7 @@ describe("DetailsPurchasingBom & DetailsBomSection", () => {
         description: "Wire braid, > 1 and <= 2 in",
         isActive: true,
         isReviewed: true,
+        ...auditFields,
         stockStatus: "unknown",
         attributes: { sizeRanges: [{ minDia: 1, maxDia: 2, minInclusive: false }] }
       },
@@ -173,6 +260,7 @@ describe("DetailsPurchasingBom & DetailsBomSection", () => {
         description: "Shrink tubing, acceptable diameter <= 1 in",
         isActive: true,
         isReviewed: true,
+        ...auditFields,
         stockStatus: "unknown",
         attributes: { sizeRanges: [{ minDia: 0, maxDia: 1, minInclusive: true }] }
       },
@@ -184,6 +272,7 @@ describe("DetailsPurchasingBom & DetailsBomSection", () => {
         description: "Shrink tubing, acceptable diameter > 1 and <= 2 in",
         isActive: true,
         isReviewed: true,
+        ...auditFields,
         stockStatus: "unknown",
         attributes: { sizeRanges: [{ minDia: 1, maxDia: 2, minInclusive: false }] }
       }
@@ -198,6 +287,7 @@ describe("DetailsPurchasingBom & DetailsBomSection", () => {
       description: "iCon ITA frame",
       isActive: true,
       isReviewed: true,
+      ...auditFields,
       stockStatus: "in_stock",
       attributes: { moduleCapacity: 1, slotIds: ["A"] }
     };
@@ -210,6 +300,7 @@ describe("DetailsPurchasingBom & DetailsBomSection", () => {
         description: "Heavy wire",
         isActive: true,
         isReviewed: true,
+        ...auditFields,
         stockStatus: "in_stock",
         attributes: { awg: "2", color: "black", overallDia: 1.0 }
       }
@@ -329,7 +420,7 @@ describe("DetailsPurchasingBom & DetailsBomSection", () => {
           wireCatalog={wireCatalog}
           sleeveCatalog={sleeveCatalog}
           labelCatalog={[]}
-          classNames={{ card: "", bomTableWrap: "", bomTable: "", bomUnresolved: "" }}
+          classNames={{ bomTableWrap: "", bomTable: "", bomUnresolved: "" }}
         />
       );
       const table = screen.getByTestId("details-bom-table");

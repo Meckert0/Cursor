@@ -214,6 +214,7 @@ export type ConnectorModuleEntry = {
   description: string;
   gender: string;
   contactGroups: string[];
+  simInserts?: SimInsertAssignment[];
   /** Set when the module sits in a frame slot. */
   frame?: { reference: string; partNumber: string; slotId: string };
   backshellPartNumber: string;
@@ -544,6 +545,7 @@ export function buildConnectorModuleEntries(input: {
       description: component?.description?.trim() ?? "",
       gender: readGenderFromComponent(component),
       contactGroups: groups.map((group) => formatContactGroupLabel(group)),
+      simInserts: module.simInserts,
       frame: module.frame,
       backshellPartNumber: resolveAccessoryPartNumber(
         module.backshellPartNumber,

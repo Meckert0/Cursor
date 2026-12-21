@@ -10,7 +10,7 @@ import {
   uniqueToken
 } from "./helpers";
 
-test("connector positions form one A1–D40 range in Details, Canvas, and Wirelist", async ({ page, request }) => {
+test("connector positions appear on Canvas and Wirelist only", async ({ page, request }) => {
   test.setTimeout(180_000);
   const token = uniqueToken();
   const moduleId = `range-module-${token}`;
@@ -73,8 +73,8 @@ test("connector positions form one A1–D40 range in Details, Canvas, and Wireli
     .getByRole("cell", { name: "A1–D40", exact: true })).toBeVisible();
 
   await openDetailsWithRetry(page);
-  await expect(page.getByRole("table", { name: "Compatible contacts for J1" })
-    .getByRole("cell", { name: "A1–D40", exact: true })).toBeVisible();
+  await expect(page.getByRole("article", { name: "Module J1" })).toContainText(modulePartNumber);
+  await expect(page.getByRole("table", { name: "Compatible contacts for J1" })).toHaveCount(0);
 
   await page.goto(canvasUrl.replace(/\/canvas$/, "/wirelist"));
   await expect(page.getByRole("heading", { name: "Wirelist" })).toBeVisible();

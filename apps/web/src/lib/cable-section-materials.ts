@@ -172,15 +172,16 @@ export type CableLabelTotals = {
   parts: CableLabelTotalPart[];
 };
 
-export function totalCableLabels(input: {
+type CableLabelInput = {
   sections: Array<{ pathId: string; wireName: string; bundleDiameterIn: number | null }>;
   cableLabels: CableLabel[];
   labelCatalog?: LibraryComponentDto[];
-}): CableLabelTotals {
+};
+
+export function resolveCableLabels(input: CableLabelInput) {
   const catalog = input.labelCatalog ?? [];
   const sectionByPathId = new Map(input.sections.map((section) => [section.pathId, section]));
-  const byPart = new Map<string, CableLabelTotalPart>();
-  let totalCount = 0;
+  const labels = [];
 
   for (const label of input.cableLabels) {
     if (!label.pathId) {
@@ -190,7 +191,6 @@ export function totalCableLabels(input: {
     if (!section) {
       continue;
     }
-    totalCount += 1;
     const liveSelection =
       catalog.length > 0
         ? selectCableLabelForBundle({
@@ -203,6 +203,23 @@ export function totalCableLabels(input: {
     const resolvedPartNumber = liveSelection?.selected?.partNumber ?? label.labelPartNumber?.trim() ?? null;
     const resolvedStyle = liveSelection?.selected?.labelStyle ?? label.labelStyle?.trim() ?? null;
     const resolvedComponentId = liveSelection?.selected?.id ?? label.labelComponentId;
+    labels.push({
+      id: label.id,
+      text: label.text,
+      section: section.wireName,
+      partNumber: resolvedPartNumber,
+      labelStyle: resolvedStyle,
+      libraryComponentId: resolvedComponentId
+    });
+  }
+  return labels;
+}
+
+export function totalCableLabels(input: CableLabelInput): CableLabelTotals {
+  const labels = resolveCableLabels(input);
+  const byPart = new Map<string, CableLabelTotalPart>();
+  for (const label of labels) {
+    const { partNumber: resolvedPartNumber, labelStyle: resolvedStyle, libraryComponentId: resolvedComponentId } = label;
     const key = resolvedPartNumber
       ? `pn:${resolvedPartNumber.toLowerCase()}`
       : `unresolved:${(resolvedStyle ?? "").toLowerCase()}`;
@@ -215,8 +232,8 @@ export function totalCableLabels(input: {
       if (!existing.libraryComponentId && resolvedComponentId) {
         existing.libraryComponentId = resolvedComponentId;
       }
-      if (!existing.sections.includes(section.wireName)) {
-        existing.sections.push(section.wireName);
+      if (!existing.sections.includes(label.section)) {
+        existing.sections.push(label.section);
       }
     } else {
       byPart.set(key, {
@@ -224,7 +241,7 @@ export function totalCableLabels(input: {
         labelStyle: resolvedStyle,
         libraryComponentId: resolvedComponentId,
         count: 1,
-        sections: [section.wireName]
+        sections: [label.section]
       });
     }
   }
@@ -247,5 +264,5 @@ export function totalCableLabels(input: {
       return left.partNumber.localeCompare(right.partNumber);
     });
 
-  return { totalCount, parts };
+  return { totalCount: labels.length, parts };
 }

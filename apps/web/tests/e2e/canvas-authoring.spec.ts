@@ -212,6 +212,6 @@ test("add frame defines an ITA housing with per-slot modules", async ({ page, re
 
   await openDetailsWithRetry(page);
   await expect(page.getByRole("heading", { name: "Connectors" })).toBeVisible();
-  await expect(page.getByRole("article", { name: "Module J1A", exact: true })).toContainText("2 TP ITA");
-  await expect(page.getByRole("article", { name: "Module J1B", exact: true })).toContainText("2 MC ITA");
+  await expect(page.getByRole("article", { name: "Module J1A", exact: true })).toContainText(moduleAPn);
+  await expect(page.getByRole("article", { name: "Module J1B", exact: true })).toContainText(moduleBPn);
 });

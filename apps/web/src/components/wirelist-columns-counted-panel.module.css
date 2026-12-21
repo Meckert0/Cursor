@@ -36,7 +36,7 @@
 .sections {
   display: grid;
   gap: 12px;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
+  grid-template-columns: repeat(var(--wirelist-count-columns, 6), minmax(0, 1fr));
   align-items: start;
 }
 

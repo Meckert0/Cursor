@@ -4,7 +4,7 @@ import type { LibraryComponentDto, RevisionDto } from "@/lib/api";
 import { canvasDraftStorageKey } from "@/lib/cable-canvas-utils";
 import { ConnectorModulesSection } from "./connector-modules-section";
 import { CableCanvas } from "./cable-canvas";
-import { DetailsSummary } from "./details-summary";
+import { DetailsPurchasingBom } from "./details-purchasing-bom";
 import { WirelistDetailsSection } from "./wirelist-details-section";
 
 afterEach(() => {
@@ -135,7 +135,7 @@ describe("ConnectorModulesSection", () => {
     expect(slotA.getByText("SR-A")).toBeInTheDocument();
   });
 
-  it.each(["details", "canvas", "wirelist"] as const)("shows A1–D40 in the %s details", (view) => {
+  it.each(["details", "canvas", "wirelist"] as const)("shows compatible ranges only on Canvas and Wirelist (%s)", (view) => {
     const positions = ["A", "B", "C", "D"].flatMap((letter) =>
       Array.from({ length: 40 }, (_, index) => `${letter}${index + 1}`)
     );
@@ -194,11 +194,12 @@ describe("ConnectorModulesSection", () => {
     } else if (view === "wirelist") {
       render(<WirelistDetailsSection {...props} counted={null} onToggleWirelistDetails={() => {}} />);
     } else {
-      render(<DetailsSummary {...props} />);
+      render(<DetailsPurchasingBom {...props} />);
+      expect(screen.getByRole("article", { name: "Module J1" })).toHaveTextContent("MOD-160");
+      expect(screen.queryByRole("table", { name: "Compatible contacts for J1" })).not.toBeInTheDocument();
+      return;
     }
-    if (view !== "details") {
-      fireEvent.click(screen.getByRole("button", { name: view === "wirelist" ? "Show Connector Info" : "Show Details" }));
-    }
+    fireEvent.click(screen.getByRole("button", { name: view === "wirelist" ? "Show Connector Info" : "Show Details" }));
     const table = screen.getByRole("table", { name: "Compatible contacts for J1" });
     expect(within(table).getByRole("cell", { name: "A1–D40" })).toBeInTheDocument();
     expect(within(table).getByRole("cell", { name: "A1–A2, B1–B2" })).toBeInTheDocument();

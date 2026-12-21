@@ -7,6 +7,7 @@
 .main {
   width: 100%;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 16px;
 }
 
@@ -38,22 +39,6 @@
   border-radius: 8px;
   padding: 8px 12px;
   font: inherit;
-}
-
-.card {
-  background: #fff;
-  border: 1px solid #e8e8ef;
-  border-radius: 12px;
-  padding: 20px;
-}
-
-.card h2 {
-  margin: 0 0 10px;
-}
-
-.card p {
-  margin: 0 0 10px;
-  color: #4f5666;
 }
 
 .bomTableWrap {

@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { DetailsSection } from "./details-section";
 import { useMemo } from "react";
 import type { BomResponseDto, LibraryComponentDto, RevisionDto } from "@/lib/api";
 import { cableSectionBundleDiameters } from "@/lib/bundle-diameter";
@@ -363,7 +364,6 @@ export function DetailsBomSection({
   sleeveCatalog?: LibraryComponentDto[];
   labelCatalog: LibraryComponentDto[];
   classNames: {
-    card: string;
     bomTableWrap: string;
     bomTable: string;
     bomUnresolved: string;
@@ -407,8 +407,7 @@ export function DetailsBomSection({
   ]);
 
   return (
-    <section className={classNames.card} data-testid="details-bom-section">
-      <h2>Bill of Materials</h2>
+    <DetailsSection title="Bill of Materials" testId="details-bom-section" count={effectiveBom.lines.length} unit="line">
       <p>
         Library version {effectiveBom.libraryVersion}. Resolved {effectiveBom.summary.resolved}/
         {effectiveBom.summary.totalLines} lines
@@ -457,6 +456,6 @@ export function DetailsBomSection({
           </table>
         </div>
       ) : null}
-    </section>
+    </DetailsSection>
   );
 }

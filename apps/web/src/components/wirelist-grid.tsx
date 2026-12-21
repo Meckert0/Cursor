@@ -36,7 +36,7 @@ import {
   type WirelistLocationVerification,
   type WirelistRow
 } from "@/lib/wirelist-utils";
-import { WirelistColumnsCountedPanel } from "./wirelist-columns-counted-panel";
+import { WirelistDetailsSection } from "./wirelist-details-section";
 import styles from "./wirelist-grid.module.css";
 
 const CELL_KEYS: Array<keyof WirelistRow> = [
@@ -313,6 +313,8 @@ export function WirelistGrid({
   initialSnapshotHash,
   wireCatalog,
   connectorCatalog,
+  backshellCatalog,
+  strainReliefCatalog,
   contactCatalog = [],
   moduleContactCompat = [],
   contactRelationships = [],
@@ -326,6 +328,8 @@ export function WirelistGrid({
   initialSnapshotHash: string;
   wireCatalog: LibraryComponentDto[];
   connectorCatalog: LibraryComponentDto[];
+  backshellCatalog?: LibraryComponentDto[];
+  strainReliefCatalog?: LibraryComponentDto[];
   contactCatalog?: LibraryComponentDto[];
   moduleContactCompat?: Array<{
     modulePartId: string;
@@ -775,7 +779,11 @@ export function WirelistGrid({
     [rows]
   );
 
-  return (
+  function toggleWirelistDetails() {
+    setColumnsCountedOpen((previous) => !previous);
+  }
+
+  const grid = (
     <section className={styles.wrapper}>
       <div className={styles.toolbar}>
         <button type="button" onClick={undo} disabled={history.length === 0}>
@@ -817,7 +825,8 @@ export function WirelistGrid({
               type="button"
               aria-pressed={columnsCountedOpen}
               data-testid="wirelist-columns-counted-toggle"
-              onClick={() => setColumnsCountedOpen((previous) => !previous)}
+              aria-controls="wirelist-details-panel"
+              onClick={toggleWirelistDetails}
             >
               {columnsCountedOpen ? "Hide columns counted" : "Columns counted"}
             </button>
@@ -1189,7 +1198,24 @@ export function WirelistGrid({
           )}
         </table>
       </div>
-      {columnsCounted ? <WirelistColumnsCountedPanel counted={columnsCounted} /> : null}
     </section>
+  );
+
+  return (
+    <>
+      {grid}
+      <WirelistDetailsSection
+        revisionId={revisionId}
+        snapshot={baselineSnapshot}
+        connectorCatalog={connectorCatalog}
+        backshellCatalog={backshellCatalog}
+        strainReliefCatalog={strainReliefCatalog}
+        contactCatalog={contactCatalog}
+        moduleContactCompat={moduleContactCompat}
+        contactRelationships={contactRelationships}
+        counted={columnsCounted}
+        onToggleWirelistDetails={toggleWirelistDetails}
+      />
+    </>
   );
 }

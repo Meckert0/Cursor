@@ -1,7 +1,6 @@
 import { PageHeader } from "@/components/page-header";
 import Link from "next/link";
 import { revalidatePath } from "next/cache";
-import { WirelistDetailsSection } from "@/components/wirelist-details-section";
 import { WirelistGrid } from "@/components/wirelist-grid";
 import {
   getHarness,
@@ -211,31 +210,21 @@ export default async function HarnessWirelistPage({
             <Link href={`/harnesses/${harness.id}/details/new`}>Details</Link>
           </div>
         </PageHeader>
-        <section className={styles.card}>
-          <WirelistGrid
-            revisionId={revision.id}
-            initialSnapshot={revision.snapshot}
-            initialSnapshotHash={revision.snapshotHash ?? ""}
-            wireCatalog={wireCatalog}
-            connectorCatalog={connectorCatalog}
-            contactCatalog={contactCatalog}
-            moduleContactCompat={moduleContactCompat}
-            contactRelationships={contactRelationships}
-            wireRelationships={wireRelationships}
-            importWirelistAction={importWirelistAction}
-            exportWirelistAction={exportWirelistAction}
-            saveWirelistAction={saveWirelistAction}
-          />
-        </section>
-        <WirelistDetailsSection
+        <WirelistGrid
           revisionId={revision.id}
-          snapshot={revision.snapshot}
+          initialSnapshot={revision.snapshot}
+          initialSnapshotHash={revision.snapshotHash ?? ""}
+          wireCatalog={wireCatalog}
           connectorCatalog={connectorCatalog}
           backshellCatalog={backshellCatalog}
           strainReliefCatalog={strainReliefCatalog}
           contactCatalog={contactCatalog}
           moduleContactCompat={moduleContactCompat}
           contactRelationships={contactRelationships}
+          wireRelationships={wireRelationships}
+          importWirelistAction={importWirelistAction}
+          exportWirelistAction={exportWirelistAction}
+          saveWirelistAction={saveWirelistAction}
         />
       </main>
     </div>

@@ -17,6 +17,11 @@
   color: #1e293b;
 }
 
+.wirelistPanel {
+  justify-self: stretch;
+  min-width: 0;
+}
+
 .connectorsColumn {
   width: calc(100% / 3);
   min-width: 0;

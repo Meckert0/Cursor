@@ -78,7 +78,7 @@ test("connector positions form one A1–D40 range in Details, Canvas, and Wireli
 
   await page.goto(canvasUrl.replace(/\/canvas$/, "/wirelist"));
   await expect(page.getByRole("heading", { name: "Wirelist" })).toBeVisible();
-  await page.getByRole("button", { name: "Show Details" }).click();
+  await page.getByRole("button", { name: "Show Connector Info" }).click();
   await expect(page.getByRole("table", { name: "Compatible contacts for J1" })
     .getByRole("cell", { name: "A1–D40", exact: true })).toBeVisible();
 });

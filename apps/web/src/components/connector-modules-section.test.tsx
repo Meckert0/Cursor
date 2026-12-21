@@ -192,12 +192,12 @@ describe("ConnectorModulesSection", () => {
         />
       );
     } else if (view === "wirelist") {
-      render(<WirelistDetailsSection {...props} />);
+      render(<WirelistDetailsSection {...props} counted={null} onToggleWirelistDetails={() => {}} />);
     } else {
       render(<DetailsSummary {...props} />);
     }
     if (view !== "details") {
-      fireEvent.click(screen.getByRole("button", { name: "Show Details" }));
+      fireEvent.click(screen.getByRole("button", { name: view === "wirelist" ? "Show Connector Info" : "Show Details" }));
     }
     const table = screen.getByRole("table", { name: "Compatible contacts for J1" });
     expect(within(table).getByRole("cell", { name: "A1–D40" })).toBeInTheDocument();

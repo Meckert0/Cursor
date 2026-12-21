@@ -12,6 +12,7 @@ import {
   selectSleeveTubeBraidForBundleDiameter
 } from "./tubing-rules.js";
 import type { DesignSnapshot, Revision } from "./types.js";
+import { wirelistLabelPartNumber } from "./wirelist-label.js";
 
 export type BomResolution = "resolved" | "not_found" | "inactive" | "unreviewed";
 export type BomUnit = "ea" | "in";
@@ -686,7 +687,7 @@ export function buildBom(revision: Revision, lookup: LibraryLookup): BomResult {
       });
     }
 
-    const labelPartNumber = path.labelPartNumber?.trim() || path.labelComponentId;
+    const labelPartNumber = wirelistLabelPartNumber(path.labelPartNumber);
     if (labelPartNumber) {
       const component = resolveComponent(lookup, {
         libraryComponentId: path.labelComponentId,

@@ -579,6 +579,23 @@ test("buildBom names a one-slot frame module after the connector", () => {
 });
 
 
+test("unlabeled wirelist runs keep their wires and contacts without a label or a missing-part issue", () => {
+  const lookup = fullLibrary();
+  for (const labelPartNumber of ["N/A", " n/a ", " - ", "↑", "", "   ", undefined]) {
+    const revision = fullyAccessorizedRevision();
+    const run = revision.snapshot.paths[0];
+    run.labelPartNumber = labelPartNumber;
+    run.labelComponentId = labelPartNumber?.trim() ? undefined : "cmp-label-001";
+
+    const { lines } = buildBom(revision, lookup);
+    assert.equal(lines.some(line => line.category === "label"), false);
+    assert.equal(lines.find(line => line.category === "wire")?.quantity, 20);
+    assert.equal(lines.find(line => line.category === "contact")?.quantity, 2);
+    const issues = validateSnapshot(revision.snapshot, { libraryLookup: lookup }).results;
+    assert.ok(!issues.some(issue => issue.entityId === run.id && issue.code === "RULE_LIBRARY_PART_NOT_FOUND"));
+  }
+});
+
 test("label selections resolve stable IDs after a part-number change", () => {
   const revision = fullyAccessorizedRevision();
   revision.snapshot.paths[0].labelComponentId = "stable-label";

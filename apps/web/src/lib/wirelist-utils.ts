@@ -1048,7 +1048,7 @@ export function parseImportedWirelistRows(input: {
       toLocation: getValue(record, resolved, "To Location (Conn-Pin)") || existing?.toLocation || "",
       toContact: getValue(record, resolved, "To Contact") || existing?.toContact || "",
       toSignalDescription: getValue(record, resolved, "To Signal Desc") || existing?.toSignalDescription || "",
-      labelPartNumber: getValue(record, resolved, "Label P/N") || existing?.labelPartNumber || "",
+      labelPartNumber: getValue(record, resolved, "Label P/N"),
       labelText: getValue(record, resolved, "Label Text") || existing?.labelText || "",
       notes: getValue(record, resolved, "Notes") || existing?.notes || "",
       wireName: existing?.wireName || `wire${index + 1}`,

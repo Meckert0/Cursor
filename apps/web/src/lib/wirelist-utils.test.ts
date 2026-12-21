@@ -335,6 +335,17 @@ describe("wirelist-utils", () => {
     }
   });
 
+  it("clears a previous label when the imported Label P/N is blank", () => {
+    const existing = blankRow({ fromLocation: "J1", labelPartNumber: "LBL-1", labelComponentId: "old-label" });
+    const rows = parseImportedWirelistRows({
+      records: wirelistRowsToTemplateRecords([{ ...existing, labelPartNumber: "" }]),
+      existingRows: [existing],
+      wireCatalog: []
+    });
+    expect(rows[0].labelPartNumber).toBe("");
+    expect(rows[0].labelComponentId).toBeUndefined();
+  });
+
   it("serializes rows into template records", () => {
     const rows = snapshotToWirelistRows(snapshot);
     const records = wirelistRowsToTemplateRecords(rows);

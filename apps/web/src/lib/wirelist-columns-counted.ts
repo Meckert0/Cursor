@@ -1,3 +1,4 @@
+import { wirelistLabelPartNumber } from "../../../../src/domain/wirelist-label";
 import type { RevisionDto } from "./api";
 import { isFrameHousingConnector, isSlotPopulated } from "./connector-frames";
 import { filterPopulatedWirelistRows, type WirelistRow } from "./wirelist-utils";
@@ -334,8 +335,8 @@ export function buildColumnsCounted(inputRows: WirelistRow[]): ColumnsCounted {
       }
     }
 
-    const label = row.labelPartNumber.trim();
-    if (!isSkippedCountValue(label)) {
+    const label = wirelistLabelPartNumber(row.labelPartNumber);
+    if (label) {
       labels.add(label, 1, "ea", source);
     }
 

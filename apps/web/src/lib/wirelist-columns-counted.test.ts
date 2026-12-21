@@ -212,11 +212,14 @@ describe("buildColumnsCounted wire and patchcords", () => {
 });
 
 describe("buildColumnsCounted labels and notes", () => {
-  it("counts one label per row and ignores -, ↑ and blanks", () => {
+  it("counts one label per row and ignores N/A, -, ↑ and blanks", () => {
     const counted = buildColumnsCounted([
       row({ labelPartNumber: "LBL-1" }),
       row({ labelPartNumber: "LBL-1" }),
       row({ labelPartNumber: "LBL-2" }),
+      row({ labelPartNumber: "N/A", fromContact: "1" }),
+      row({ labelPartNumber: " n/a ", fromContact: "1" }),
+      row({ labelPartNumber: "   ", fromContact: "1" }),
       row({ labelPartNumber: "-", fromContact: "1" }),
       row({ labelPartNumber: "↑", fromContact: "1" })
     ]);

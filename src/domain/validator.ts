@@ -1,6 +1,7 @@
 import { compatibilityStatus } from "./compatibility-rules.js";
 import { moduleAccessoryStatus } from "./module-accessory-compatibility.js";
 import { resolvePatchcordAssembly, type LibraryLookup } from "./bom.js";
+import { wirelistLabelPartNumber } from "./wirelist-label.js";
 import type { CompatLookup } from "./compat-lookup.js";
 import {
   isFrameHousingConnector,
@@ -485,17 +486,18 @@ export function validateSnapshot(snapshot: DesignSnapshot, options: ValidateSnap
         }
       }
 
-      if (path.labelPartNumber?.trim() || path.labelComponentId) {
+      const labelPartNumber = wirelistLabelPartNumber(path.labelPartNumber);
+      if (labelPartNumber) {
         const labelComponent = resolveComponent(lookup, {
           libraryComponentId: path.labelComponentId,
-          partNumber: path.labelPartNumber,
+          partNumber: labelPartNumber,
           categories: "label"
         });
         if (!labelComponent) {
           emit("RULE_LIBRARY_PART_NOT_FOUND", {
             entityType: "path",
             entityId: path.id,
-            message: `Label part "${path.labelPartNumber}" was not found in the component library.`
+            message: `Label part "${labelPartNumber}" was not found in the component library.`
           });
         } else {
           emitLibraryStatusIssues(emit, {

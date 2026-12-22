@@ -72,22 +72,27 @@
 
 .canvas {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 32px;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 18px;
   overflow-wrap: anywhere;
+}
+
+.canvas h3 {
+  margin-bottom: 6px;
 }
 
 .connector, .slot {
   display: grid;
-  grid-template-columns: minmax(64px, 20%) 1fr;
-  gap: 12px;
+  grid-template-columns: clamp(72px, 10%, 108px) minmax(0, 1fr);
+  gap: 8px;
   border-top: 1px solid #e2e8f0;
-  padding: 10px 0;
+  padding: 5px 0;
+  font-size: 13px;
 }
 
-.slot {
-  margin-left: 18px;
-  padding-left: 12px;
+.slot h4 {
+  margin-left: 10px;
+  padding-left: 8px;
   border-left: 2px solid #cbd5e1;
 }
 
@@ -95,14 +100,17 @@
   color: #29588c;
 }
 
+.connector > div, .slot > div {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 2px 20px;
+}
+
 .part {
   display: flex;
   flex-wrap: wrap;
-  gap: 2px 12px;
-}
-
-.part span {
-  min-width: 90px;
+  gap: 0 6px;
 }
 
 .canvas p, .part span, .labelHeading span, .labels ul li > span:first-child {
@@ -177,11 +185,6 @@
 }
 
 @media (max-width: 920px) {
-  .canvas {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 20px;
-  }
-
   .content {
     --wirelist-count-columns: 2;
     padding: 12px;

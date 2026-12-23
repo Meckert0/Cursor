@@ -16,6 +16,7 @@ import { buildWireAssist, type GaugePreference } from "@/lib/wirelist-assist";
 import { WIRE_ASSIST_FIELDS } from "../../../../src/domain/types";
 import type { LibraryComponentDto, PartRelationshipDto, RevisionDto } from "@/lib/api";
 import { readCanvasDraftSnapshot } from "@/lib/cable-canvas-utils";
+import { buildWirelistLabels } from "@/lib/wirelist-labels";
 import { buildWireLengthCalculator, verifyWireMeasurements } from "@/lib/wirelist-length";
 import { buildColumnsCounted } from "@/lib/wirelist-columns-counted";
 import {
@@ -101,6 +102,8 @@ const RETRY_DELAY_MS = 2000;
 const HISTORY_LIMIT = 30;
 
 function assistInstruction(id: WirelistColumn["id"], preference: GaugePreference) {
+  if (id === "labelPartNumber") return "Autofilled";
+  if (id === "labelText") return "One line";
   if (id === "select" || !ASSIST_INPUTS.has(id)) return null;
   if (id === "fromLocation" || id === "toLocation") return "Enter location";
   if (id === "wireAwg") return preference === "largest" ? "Autofilled\n[Largest]" : "Autofilled\n[Smallest]";
@@ -312,6 +315,7 @@ export function WirelistGrid({
   initialSnapshot,
   initialSnapshotHash,
   wireCatalog,
+  labelCatalog,
   connectorCatalog,
   backshellCatalog,
   strainReliefCatalog,
@@ -327,6 +331,7 @@ export function WirelistGrid({
   initialSnapshot: RevisionDto["snapshot"];
   initialSnapshotHash: string;
   wireCatalog: LibraryComponentDto[];
+  labelCatalog?: LibraryComponentDto[];
   connectorCatalog: LibraryComponentDto[];
   backshellCatalog?: LibraryComponentDto[];
   strainReliefCatalog?: LibraryComponentDto[];
@@ -371,6 +376,7 @@ export function WirelistGrid({
   const [isImportPending, startImportTransition] = useTransition();
   const [isExportPending, startExportTransition] = useTransition();
   const wireOptions = useMemo(() => wireCatalog.filter((component) => component.category === "wire"), [wireCatalog]);
+  const labels = useMemo(() => buildWirelistLabels(wireOptions, labelCatalog ?? []), [wireOptions, labelCatalog]);
   const wireOptionByPartNumber = useMemo(
     () => new Map(wireOptions.map((wire) => [wire.partNumber.trim().toLowerCase(), wire.id])),
     [wireOptions]
@@ -576,7 +582,17 @@ export function WirelistGrid({
     if (key === "wirePartNumber") {
       next.wireComponentId = wireOptionByPartNumber.get(value.trim().toLowerCase()) ?? "";
     }
+    if (key === "labelPartNumber" && value.trim() !== row.labelPartNumber.trim()) {
+      next.labelComponentId = undefined;
+    }
     return next;
+  }
+
+  function completeEdit(previous: WirelistRow, edited: WirelistRow, keys: Array<keyof WirelistRow>) {
+    if (!assist) return edited;
+    const wireEdited = keys.some(key => ASSIST_INPUTS.has(key));
+    const completed = wireEdited ? assist(edited, keys.length === 1 ? keys[0] : undefined) : edited;
+    return wireEdited || keys.includes("labelText") ? labels.assist(previous, completed) : completed;
   }
 
   function updateCell(rowIndex: number, key: keyof WirelistRow, value: string) {
@@ -588,7 +604,7 @@ export function WirelistGrid({
       nextRows[rowIndex] = createBlankRow(rowIndex, nextRows.map((row) => row.id));
     }
     const edited = setRowCellValue(nextRows[rowIndex], key, value);
-    nextRows[rowIndex] = assist && ASSIST_INPUTS.has(key) ? assist(edited, key) : edited;
+    nextRows[rowIndex] = completeEdit(nextRows[rowIndex], edited, [key]);
     pushHistory(nextRows);
   }
 
@@ -635,9 +651,14 @@ export function WirelistGrid({
         nextRows[targetRowIndex] = createBlankRow(targetRowIndex, usedRowIds);
         usedRowIds.add(nextRows[targetRowIndex].id);
       }
+      const previous = nextRows[targetRowIndex];
+      const keys = CELL_KEYS.slice(startColumnIndex, startColumnIndex + line.length);
       line.forEach((cell, cellOffset) => {
-        const targetKey = CELL_KEYS[startColumnIndex + cellOffset];
+        const targetKey = keys[cellOffset];
         if (!targetKey) {
+          return;
+        }
+        if (assist && line.length > 1 && !cell.trim() && (targetKey === "labelPartNumber" || targetKey === "labelText")) {
           return;
         }
         if (targetKey !== "runNumber") {
@@ -645,9 +666,7 @@ export function WirelistGrid({
         }
       });
       // Apply all pasted values as constraints before completing any blank cells.
-      if (assist && line.some((_, offset) => ASSIST_INPUTS.has(CELL_KEYS[startColumnIndex + offset]))) {
-        nextRows[targetRowIndex] = assist(nextRows[targetRowIndex]);
-      }
+      nextRows[targetRowIndex] = completeEdit(previous, nextRows[targetRowIndex], keys);
     });
     pushHistory(nextRows);
   }
@@ -931,6 +950,9 @@ export function WirelistGrid({
               const measurements = shouldVerify && calculateLength
                 ? verifyWireMeasurements(row, wireOptions, calculateLength(row))
                 : undefined;
+              const { part: labelPart, text: labelText, limit } = shouldVerify || assistEnabled
+                ? labels.check(row, shouldVerify) : {};
+              const textTitle = labelText?.message ?? limit;
               const awgCheck = measurements?.awg;
               const colorCheck = measurements?.color;
               const partCheck = measurements?.part;
@@ -1148,9 +1170,12 @@ export function WirelistGrid({
                     }}
                   />
                 </td>
-                <td>
+                <td className={assistedClass(labelPart?.state)} title={labelPart?.message ?? undefined}>
                   <input
                     value={row.labelPartNumber}
+                    aria-label={`Label P/N for run ${row.runNumber}`}
+                    aria-invalid={labelPart?.state === "invalid" ? true : undefined}
+                    title={labelPart?.message ?? undefined}
                     data-row-index={rowIndex}
                     data-cell-key="labelPartNumber"
                     onChange={(event) => updateCell(rowIndex, "labelPartNumber", event.target.value)}
@@ -1161,9 +1186,12 @@ export function WirelistGrid({
                     }}
                   />
                 </td>
-                <td>
+                <td className={assistedClass(labelText?.state)} title={textTitle}>
                   <input
                     value={row.labelText}
+                    aria-label={`Label Text for run ${row.runNumber}`}
+                    aria-invalid={labelText?.state === "invalid" ? true : undefined}
+                    title={textTitle}
                     data-row-index={rowIndex}
                     data-cell-key="labelText"
                     onChange={(event) => updateCell(rowIndex, "labelText", event.target.value)}

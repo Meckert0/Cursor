@@ -515,7 +515,9 @@ export function wirelistRowsToSnapshot(
       wireGroup: row.wireGroup.trim() || undefined,
       toContact: toContact || undefined,
       toSignalDescription: row.toSignalDescription.trim() || undefined,
-      labelComponentId: row.labelPartNumber.trim() === (replacedPath?.labelPartNumber ?? "").trim() ? row.labelComponentId ?? replacedPath?.labelComponentId : undefined,
+      labelComponentId: row.labelComponentId ?? (
+        row.labelPartNumber.trim() === (replacedPath?.labelPartNumber ?? "").trim() ? replacedPath?.labelComponentId : undefined
+      ),
       labelPartNumber: row.labelPartNumber.trim() || undefined,
       labelText: row.labelText.trim() || undefined,
       notes: row.notes.trim() || undefined,

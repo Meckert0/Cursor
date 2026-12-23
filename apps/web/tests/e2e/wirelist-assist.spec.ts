@@ -70,12 +70,17 @@ test("User Assist builds a verified patchcord and remembers assisted fields acro
   await field("fromLocation").fill("J1 - 1");
   await field("toLocation").fill("J2 - 1");
   await expect(field("wirePartNumber")).toHaveValue("7-671620672-012");
+  await expect(field("labelPartNumber")).toHaveValue("424120");
+  await field("labelText").fill("ABC1234");
+  await expect(field("labelText")).toHaveValue("ABC123");
   await expect(field("wireColor")).toHaveValue("White");
   await expect(field("length")).toHaveValue("-");
   await expect(field("fromContact")).toHaveValue(`(${contacts[0]})`);
   await expect(field("toContact")).toHaveValue(`(${contacts[1]})`);
   await expect(field("fromContact").locator("..")).toHaveCSS("background-color", "rgb(209, 213, 219)");
   await page.getByText("Verifier Toggle").click();
+  await expect(field("labelPartNumber").locator("..")).toHaveCSS("background-color", "rgb(198, 239, 206)");
+  await expect(field("labelText").locator("..")).toHaveCSS("background-color", "rgb(198, 239, 206)");
   await expect(field("fromContact").locator("..")).toHaveCSS("background-color", "rgb(198, 239, 206)");
   await expect(field("toContact").locator("..")).toHaveCSS("background-color", "rgb(198, 239, 206)");
   await expect(field("wirePartNumber").locator("..")).toHaveCSS("background-color", "rgb(198, 239, 206)");
@@ -111,6 +116,8 @@ test("User Assist builds a verified patchcord and remembers assisted fields acro
   const purchased = bom.lines.filter((line: { category: string }) => ["wire", "contact"].includes(line.category));
   expect(purchased).toMatchObject([{ partNumber: "7-671620672-012", resolution: "resolved", quantity: 1, unit: "ea" }]);
   await page.reload();
+  await expect(field("labelPartNumber")).toHaveValue("424120");
+  await expect(field("labelText")).toHaveValue("ABC123");
   await expect(field("wirePartNumber")).toHaveValue("7-671620672-012");
   await expect(field("fromContact").locator("..")).toHaveCSS("background-color", "rgb(198, 239, 206)");
   await page.getByText("Verifier Toggle").click();

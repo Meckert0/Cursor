@@ -41,6 +41,7 @@ export default async function HarnessWirelistPage({
   const revision = await getRevision(harness.currentRevisionId);
   const [
     wireCatalog,
+    labelCatalog,
     moduleCatalog,
     frameCatalog,
     backshellCatalog,
@@ -52,6 +53,10 @@ export default async function HarnessWirelistPage({
   ] = await Promise.all([
     listLibraryComponents({
       category: "wire",
+      isActive: true
+    }),
+    listLibraryComponents({
+      category: "label",
       isActive: true
     }),
     listLibraryComponents({
@@ -215,6 +220,7 @@ export default async function HarnessWirelistPage({
           initialSnapshot={revision.snapshot}
           initialSnapshotHash={revision.snapshotHash ?? ""}
           wireCatalog={wireCatalog}
+          labelCatalog={labelCatalog}
           connectorCatalog={connectorCatalog}
           backshellCatalog={backshellCatalog}
           strainReliefCatalog={strainReliefCatalog}

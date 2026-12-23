@@ -1,6 +1,7 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { LibraryComponentDto, RevisionDto } from "@/lib/api";
+import { buildCableLabelCatalog } from "../../../../src/domain/label-catalog";
 import { WirelistGrid } from "./wirelist-grid";
 import styles from "./wirelist-grid.module.css";
 
@@ -46,6 +47,10 @@ const wire = (partNumber: string, attributes: LibraryComponentDto["attributes"])
   createdByUserId: "test", createdAt: "", lastEditedByUserId: "test", lastEditedAt: "", updatedAt: ""
 });
 
+const labelCatalog = buildCableLabelCatalog().map(label => ({
+  ...wire(label.partNumber, { ...label.attributes }), id: label.id!, category: "label" as const, family: label.family
+}));
+
 describe("Wirelist User Assist controls", () => {
   it("only completes edited rows, keeps overrides, and saves a whole paste as one undo step", async () => {
     vi.useFakeTimers();
@@ -57,6 +62,7 @@ describe("Wirelist User Assist controls", () => {
     const save = vi.fn(async ({ snapshot }: { snapshot: RevisionDto["snapshot"] }) => ({ ok: true, snapshot }));
     const props = {
       revisionId: "assist", initialSnapshot: data, initialSnapshotHash: "hash",
+      labelCatalog,
       wireCatalog: [
         wire("021310", { awg: "20", color: "White", patchcordCode: "920", overallDia: 0.062 }),
         wire("021800", { awg: "24", color: "White", patchcordCode: "924", overallDia: 0.049 })
@@ -91,19 +97,21 @@ describe("Wirelist User Assist controls", () => {
         const label = header.textContent ?? "";
         const hint = row.cells[index].textContent;
         if (/^(From|To) Location/.test(label)) expect(hint).toBe("Enter location");
-        else if (/^(From Contact|To Contact|Wire\/Patchcord|Length|Wire Color)/.test(label)) expect(hint).toBe("Autofilled");
+        else if (/^(From Contact|To Contact|Wire\/Patchcord|Length|Wire Color|Label P\/N)/.test(label)) expect(hint).toBe("Autofilled");
+        else if (label === "Label Text") expect(hint).toBe("One line");
         else if (label === "Wire AWG") expect(hint).toBe("Autofilled\n[Largest]");
         else expect(hint).toBe("");
       });
     }
     expect(first).toHaveValue("");
-    expect(first.closest("tr")?.querySelectorAll("." + styles.cellAssisted)).toHaveLength(6);
+    expect(first.closest("tr")?.querySelectorAll("." + styles.cellAssisted)).toHaveLength(8);
     await act(() => vi.advanceTimersByTimeAsync(900));
     expect(save).not.toHaveBeenCalled();
 
     fireEvent.change(field("toLocation"), { target: { value: "J2-1" } });
     expect(first.getAttribute("title")).toBeNull();
     expect(first).toHaveValue("7-103920104-012");
+    expect(field("labelPartNumber")).toHaveValue("424120");
     expect(field("fromContact")).toHaveValue("(C-103)");
     expect(field("fromContact").closest("td")).toHaveClass(styles.cellNonBomContact);
     expect(field("length")).toHaveValue("-");
@@ -142,12 +150,118 @@ describe("Wirelist User Assist controls", () => {
     const saved = save.mock.calls[0][0].snapshot;
     expect(saved.paths[1].assistedFields).not.toContain("wireAwg");
     expect(saved.paths[1].wireLengthText).toBe("-");
+    expect(saved.paths[1].labelComponentId).toBe(labelCatalog.find(label => label.partNumber === "424120")?.id);
     view.unmount();
     render(<WirelistGrid {...props} initialSnapshot={saved} />);
     expect(screen.getByRole("switch", { name: "User Assist" })).not.toBeChecked();
     fireEvent.click(screen.getByRole("button", { name: "AWG preference" }));
     expect(screen.getByRole("radio", { name: /Smallest/ })).toBeChecked();
     expect(field("wireAwg")).toHaveValue("24 AWG");
+  });
+});
+
+describe("Wirelist wrap labels", () => {
+  function setup(data = snapshot()) {
+    const save = vi.fn(async ({ snapshot }: { snapshot: RevisionDto["snapshot"] }) => ({ ok: true, snapshot }));
+    render(<WirelistGrid
+      revisionId="labels" initialSnapshot={data} initialSnapshotHash="hash" labelCatalog={labelCatalog}
+      wireCatalog={[
+        wire("SMALL", { overallDia: 0.141 }), wire("LARGE", { overallDia: 0.142 }),
+        wire("THIN", { overallDia: 0.033 }), wire("HUGE", { overallDia: 2 }), wire("UNKNOWN", {})
+      ]}
+      connectorCatalog={[]}
+      importWirelistAction={async () => ({ ok: false })} exportWirelistAction={async () => ({ ok: false })}
+      saveWirelistAction={save}
+    />);
+    return {
+      save,
+      assist: screen.getByRole("switch", { name: "User Assist" }),
+      verifier: screen.getByRole("switch", { name: "Verifier Toggle" }),
+      part: screen.getByLabelText("Label P/N for run 1"),
+      text: screen.getByLabelText("Label Text for run 1"),
+      wirePart: screen.getByLabelText("Wire/Patchcord P/N for run 1")
+    };
+  }
+
+  it("limits new text, preserves saved overflow and checks text separately from diameter", () => {
+    const data = snapshot();
+    Object.assign(data.paths[0], { labelText: "KEEP THIS TEXT", wirePartNumber: "LARGE" });
+    const { assist, verifier, part, text, wirePart } = setup(data);
+    fireEvent.click(assist);
+    expect(part).toHaveValue("");
+    fireEvent.change(wirePart, { target: { value: "SMALL" } });
+    expect(part).toHaveValue("424120");
+    expect(text).toHaveValue("KEEP THIS TEXT");
+    fireEvent.click(verifier);
+    expect(part.closest("td")).toHaveClass(styles.cellValid);
+    expect(text.closest("td")).toHaveClass(styles.cellInvalid);
+    expect(text).toHaveAttribute("title", expect.stringContaining("1 line, 6 characters maximum"));
+    fireEvent.change(text, { target: { value: "KEEP THIS TEXT!" } });
+    expect(text).toHaveValue("KEEP THIS TEXT");
+    fireEvent.change(text, { target: { value: "KEEP THIS" } });
+    expect(text).toHaveValue("KEEP THIS");
+    fireEvent.change(text, { target: { value: "ABC123" } });
+    fireEvent.change(text, { target: { value: "ABCX123" } });
+    expect(text).toHaveValue("ABC123");
+    expect(text.closest("td")).toHaveClass(styles.cellValid);
+    fireEvent.change(wirePart, { target: { value: "LARGE" } });
+    expect(part).toHaveValue("424120");
+    expect(part.closest("td")).toHaveClass(styles.cellInvalid);
+    expect(text.closest("td")).toHaveClass(styles.cellValid);
+    fireEvent.change(part, { target: { value: "424122" } });
+    expect(part.closest("td")).toHaveClass(styles.cellValid);
+    fireEvent.change(text, { target: { value: "ABC1234567" } });
+    expect(text).toHaveValue("ABC123456");
+    expect(text.closest("td")).toHaveClass(styles.cellValid);
+    fireEvent.change(wirePart, { target: { value: "UNKNOWN" } });
+    expect(part.closest("td")).toHaveClass(styles.cellPartial);
+    fireEvent.click(assist);
+    fireEvent.change(text, { target: { value: "A".repeat(10) } });
+    expect(text).toHaveValue("A".repeat(10));
+    expect(text.closest("td")).toHaveClass(styles.cellInvalid);
+    fireEvent.change(part, { target: { value: "271903" } });
+    expect(part.closest("td")).toHaveClass(styles.cellInvalid);
+    expect(text.closest("td")).toHaveClass(styles.cellPartial);
+  });
+
+  it("flags existing line breaks on a multiline label without rewriting the saved marking", async () => {
+    vi.useFakeTimers();
+    const data = snapshot();
+    Object.assign(data.paths[0], { labelPartNumber: "424122", labelText: "ABC\nDEF", wirePartNumber: "LARGE" });
+    const { assist, verifier, part, text, wirePart, save } = setup(data);
+    fireEvent.click(verifier);
+    expect(part.closest("td")).toHaveClass(styles.cellValid);
+    expect(text.closest("td")).toHaveClass(styles.cellInvalid);
+    fireEvent.click(assist);
+    fireEvent.change(wirePart, { target: { value: "SMALL" } });
+    expect(part).toHaveValue("424122");
+    expect(text.closest("td")).toHaveClass(styles.cellInvalid);
+    await act(() => vi.advanceTimersByTimeAsync(900));
+    expect(save.mock.calls[0][0].snapshot.paths[0].labelText).toBe("ABC\nDEF");
+  });
+
+  it("uses only wrap labels on paste, respects markers and supplied parts, and undoes the whole edit", () => {
+    const data = snapshot();
+    Object.assign(data.paths[0], { labelPartNumber: "271859", labelText: "ORIGINAL MARKING" });
+    const { assist, verifier, part, text, wirePart } = setup(data);
+    fireEvent.click(assist);
+    fireEvent.click(verifier);
+    const paste = [
+      ["SMALL", "", ""], ["SMALL", "", "1234567"], ["LARGE", "", "X".repeat(28)],
+      ["THIN", "", ""], ["HUGE", "", ""], ["UNKNOWN", "", ""],
+      ["SMALL", "N/A", ""], ["LARGE", "-", ""], ["SMALL", "271859", "LONGER MARKING"]
+    ].map(([pn, label, marking]) => [pn, "", "", "", "", "", "", label, marking].join("\t")).join("\n");
+    fireEvent.paste(wirePart, { clipboardData: { getData: () => paste } });
+    expect(part).toHaveValue("271859");
+    expect(text).toHaveValue("ORIGINAL MARKING");
+    expect(screen.getByLabelText("Label Text for run 2")).toHaveValue("123456");
+    expect(screen.getByLabelText("Label Text for run 3")).toHaveValue("X".repeat(9));
+    expect(screen.getByLabelText("Label Text for run 9")).toHaveValue("LONGER MARKING");
+    const parts = ["271859", "424120", "424122", "271859", "", "", "N/A", "-", "271859"];
+    parts.forEach((pn, i) => expect(screen.getByLabelText(`Label P/N for run ${i + 1}`)).toHaveValue(pn));
+    fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+    expect(wirePart).toHaveValue("");
+    expect(screen.queryByLabelText("Label P/N for run 3")).not.toBeInTheDocument();
   });
 });
 

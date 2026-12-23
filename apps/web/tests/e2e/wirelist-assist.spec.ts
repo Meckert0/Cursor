@@ -48,8 +48,10 @@ test("User Assist builds a verified patchcord and remembers assisted fields acro
     }
   } });
   expect(saved.ok()).toBeTruthy();
+  // The canvas may have cached the empty harness before the API seeded its connectors.
+  await page.evaluate(id => localStorage.removeItem(`cable-canvas-draft:${id}`), harness.currentRevisionId);
   await page.goto(`/harnesses/${harnessId}/wirelist`);
-  const field = (key: string) => page.locator(`input[data-cell-key="${key}"]`).first();
+  const field = (key: string) => page.locator(`[data-cell-key="${key}"]`).first();
   const assist = page.getByText("User Assist", { exact: true });
   const preference = page.getByRole("button", { name: "AWG preference" });
   await assist.click();
@@ -131,4 +133,20 @@ test("User Assist builds a verified patchcord and remembers assisted fields acro
   await field("fromLocation").fill("J1-1");
   await expect(field("wireAwg")).toHaveValue("24");
   await expect(field("wirePartNumber")).toHaveValue("7-671624672-012");
+
+  await field("labelPartNumber").fill("271859");
+  await field("labelText").fill("TOP");
+  await field("labelText").press("End");
+  await field("labelText").press("Shift+Enter");
+  await field("labelText").pressSequentially("BOTTOM");
+  await field("labelText").press("Shift+Enter");
+  await expect(field("labelText")).toHaveValue("TOP\nBOTTOM");
+  await page.getByText("Verifier Toggle").click();
+  await expect(field("labelText").locator("..")).toHaveCSS("background-color", "rgb(198, 239, 206)");
+  await expect.poll(async () => {
+    const revision = await (await apiAsPageUser(page, revisionPath)).json();
+    return revision.snapshot.paths.find((path: { pathType: string }) => path.pathType === "wire")?.labelText;
+  }, { timeout: 15000 }).toBe("TOP\nBOTTOM");
+  await page.reload();
+  await expect(field("labelText")).toHaveValue("TOP\nBOTTOM");
 });

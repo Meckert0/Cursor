@@ -272,6 +272,7 @@
 }
 
 .table input,
+.table textarea,
 .table select {
   width: 100%;
   border: 1px solid transparent;
@@ -282,7 +283,16 @@
   color: inherit;
 }
 
+.table textarea {
+  display: block;
+  resize: none;
+  field-sizing: content;
+  min-height: calc(1lh + 2 * var(--input-padding-y) + 2px);
+  max-height: calc(2lh + 2 * var(--input-padding-y) + 2px);
+}
+
 .table input:focus,
+.table textarea:focus,
 .table select:focus {
   outline: none;
   border-color: var(--wirelist-header-bg);
@@ -312,7 +322,8 @@
   background: #f3f4f6;
 }
 
-.table tbody tr.draftRow input {
+.table tbody tr.draftRow input,
+.table tbody tr.draftRow textarea {
   background: transparent;
 }
 
@@ -346,9 +357,7 @@
 
 .table td.cellModule input:focus,
 .table td.cellNonBomContact input:focus,
-.table td.cellValid input:focus,
-.table td.cellPartial input:focus,
-.table td.cellInvalid input:focus {
+.table td:is(.cellValid, .cellPartial, .cellInvalid) :is(input, textarea):focus {
   background: transparent;
 }
 

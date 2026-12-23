@@ -90,8 +90,8 @@ async function completeWirelistDetail(page: Page, harnessId: string) {
   await page.locator('input[data-cell-key="wirePartNumber"]').first().fill(FULL_CABLE.wirePartNumber);
   await page.locator('input[data-cell-key="length"]').first().fill(String(FULL_CABLE.wireLengthIn));
   await page.locator('input[data-cell-key="labelPartNumber"]').first().fill(FULL_CABLE.labelPartNumber);
-  await page.locator('input[data-cell-key="labelText"]').first().fill(FULL_CABLE.labelText);
-  await page.locator('input[data-cell-key="labelText"]').first().blur();
+  await page.locator('[data-cell-key="labelText"]').first().fill(FULL_CABLE.labelText);
+  await page.locator('[data-cell-key="labelText"]').first().blur();
 
   await expect(page.getByTestId("wirelist-save-status")).toContainText(/Saved at/, {
     timeout: 20_000

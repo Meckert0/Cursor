@@ -103,7 +103,7 @@ const HISTORY_LIMIT = 30;
 
 function assistInstruction(id: WirelistColumn["id"], preference: GaugePreference) {
   if (id === "labelPartNumber") return "Autofilled";
-  if (id === "labelText") return "One line";
+  if (id === "labelText") return "Up to 2 lines\nShift+Enter";
   if (id === "select" || !ASSIST_INPUTS.has(id)) return null;
   if (id === "fromLocation" || id === "toLocation") return "Enter location";
   if (id === "wireAwg") return preference === "largest" ? "Autofilled\n[Largest]" : "Autofilled\n[Smallest]";
@@ -674,7 +674,7 @@ export function WirelistGrid({
   function moveFocusToNextRow(rowIndex: number, cellKey: keyof WirelistRow) {
     const nextRowIndex = rowIndex + 1;
     const selector = `[data-row-index="${nextRowIndex}"][data-cell-key="${cellKey}"]`;
-    const nextControl = document.querySelector<HTMLInputElement | HTMLSelectElement>(selector);
+    const nextControl = document.querySelector<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>(selector);
     if (!nextControl) {
       return;
     }
@@ -687,9 +687,9 @@ export function WirelistGrid({
   function handleCellKeyDown(
     rowIndex: number,
     cellKey: keyof WirelistRow,
-    event: KeyboardEvent<HTMLInputElement | HTMLSelectElement>
+    event: KeyboardEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>
   ) {
-    if (event.key !== "Enter") {
+    if (event.key !== "Enter" || (cellKey === "labelText" && event.shiftKey)) {
       return;
     }
     event.preventDefault();
@@ -1187,7 +1187,8 @@ export function WirelistGrid({
                   />
                 </td>
                 <td className={assistedClass(labelText?.state)} title={textTitle}>
-                  <input
+                  <textarea
+                    rows={row.labelText.includes("\n") ? 2 : 1}
                     value={row.labelText}
                     aria-label={`Label Text for run ${row.runNumber}`}
                     aria-invalid={labelText?.state === "invalid" ? true : undefined}

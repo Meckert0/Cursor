@@ -5,6 +5,7 @@ import {
   extractCableLabelCandidate,
   selectCableLabelForBundle,
   textFitsLabel,
+  wrapLabelText,
   type CableLabelCandidate
 } from "../../../../src/domain/cable-label-selection";
 import { parseWireAwg } from "../../../../src/domain/library-compatibility";
@@ -15,6 +16,7 @@ type LabelChecks = {
   part?: WirelistLocationVerification;
   text?: WirelistLocationVerification;
   limit?: string;
+  missingPart?: string;
 };
 
 export function buildWirelistLabels(wires: LibraryComponentDto[], labels: LibraryComponentDto[]) {
@@ -46,24 +48,33 @@ export function buildWirelistLabels(wires: LibraryComponentDto[], labels: Librar
     };
   }
 
+  function labelForDiameter(diameter: number | null) {
+    return selectCableLabelForBundle({ bundleDiameterIn: diameter, labels: wraps, text: "" }).selected;
+  }
+
   function assist(previous: WirelistRow, edited: WirelistRow): WirelistRow {
     let row = edited;
     // A filled cell, including an explicit no-label marker, belongs to the user.
-    if (!row.labelPartNumber.trim()) {
-      const { selected } = selectCableLabelForBundle({
-        bundleDiameterIn: lookupWireOverallDiameterIn(row, wires),
-        labels: wraps,
-        text: ""
-      });
+    if (!row.labelPartNumber.trim() && row.labelText.trim()) {
+      const selected = labelForDiameter(lookupWireOverallDiameterIn(row, wires));
       if (selected) row = { ...row, labelPartNumber: selected.partNumber, labelComponentId: selected.id };
     }
     if (row.labelText === previous.labelText) return row;
     const label = lookup(row)?.label;
     if (!label) return row;
-    return { ...row, labelText: applyCableLabelTextEdit(previous.labelText, row.labelText, [label]) };
+    const accepted = applyCableLabelTextEdit(previous.labelText, row.labelText, [label]);
+    const lines = wrapLabelText(accepted, label.maxCharactersPerLine);
+    // Keep existing overflow intact as the user edits it down to size.
+    const labelText = lines.length <= label.maxLines ? lines.join("\n") : accepted;
+    return { ...row, labelText };
   }
 
   function check(row: WirelistRow, verify: boolean): LabelChecks {
+    if (!row.labelPartNumber.trim() && row.labelText.trim()) {
+      const diameter = lookupWireOverallDiameterIn(row, wires);
+      if (diameter === null) return { missingPart: "Wire diameter needed" };
+      return labelForDiameter(diameter) ? {} : { missingPart: "No matching wrap label" };
+    }
     if (!wirelistLabelPartNumber(row.labelPartNumber)) return {};
     const run = lookup(row);
     if (!run) {

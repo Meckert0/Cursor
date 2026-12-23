@@ -72,8 +72,10 @@ test("User Assist builds a verified patchcord and remembers assisted fields acro
   await field("fromLocation").fill("J1 - 1");
   await field("toLocation").fill("J2 - 1");
   await expect(field("wirePartNumber")).toHaveValue("7-671620672-012");
+  await expect(field("labelPartNumber")).toHaveValue("");
+  await field("labelText").pressSequentially("A");
   await expect(field("labelPartNumber")).toHaveValue("424120");
-  await field("labelText").fill("ABC1234");
+  await field("labelText").pressSequentially("BC1234");
   await expect(field("labelText")).toHaveValue("ABC123");
   await expect(field("wireColor")).toHaveValue("White");
   await expect(field("length")).toHaveValue("-");
@@ -135,6 +137,10 @@ test("User Assist builds a verified patchcord and remembers assisted fields acro
   await expect(field("wirePartNumber")).toHaveValue("7-671624672-012");
 
   await field("labelPartNumber").fill("271859");
+  await field("labelText").fill("12345678901234567890");
+  await field("labelText").press("End");
+  await field("labelText").pressSequentially("ABC");
+  await expect(field("labelText")).toHaveValue("12345678901234567890\nABC");
   await field("labelText").fill("TOP");
   await field("labelText").press("End");
   await field("labelText").press("Shift+Enter");

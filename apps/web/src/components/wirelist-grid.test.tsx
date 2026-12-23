@@ -97,7 +97,8 @@ describe("Wirelist User Assist controls", () => {
         const label = header.textContent ?? "";
         const hint = row.cells[index].textContent;
         if (/^(From|To) Location/.test(label)) expect(hint).toBe("Enter location");
-        else if (/^(From Contact|To Contact|Wire\/Patchcord|Length|Wire Color|Label P\/N)/.test(label)) expect(hint).toBe("Autofilled");
+        else if (/^(From Contact|To Contact|Wire\/Patchcord|Length|Wire Color)/.test(label)) expect(hint).toBe("Autofilled");
+        else if (label === "Label P/N") expect(hint).toBe("Autofilled\nwith label text");
         else if (label === "Label Text") expect(hint).toBe("Up to 2 lines\nShift+Enter");
         else if (label === "Wire AWG") expect(hint).toBe("Autofilled\n[Largest]");
         else expect(hint).toBe("");
@@ -111,6 +112,8 @@ describe("Wirelist User Assist controls", () => {
     fireEvent.change(field("toLocation"), { target: { value: "J2-1" } });
     expect(first.getAttribute("title")).toBeNull();
     expect(first).toHaveValue("7-103920104-012");
+    expect(field("labelPartNumber")).toHaveValue("");
+    fireEvent.change(field("labelText"), { target: { value: "A" } });
     expect(field("labelPartNumber")).toHaveValue("424120");
     expect(field("fromContact")).toHaveValue("(C-103)");
     expect(field("fromContact").closest("td")).toHaveClass(styles.cellNonBomContact);
@@ -184,12 +187,52 @@ describe("Wirelist wrap labels", () => {
     };
   }
 
+  it("selects a label on the first marking, wraps and saves only two printable lines", async () => {
+    vi.useFakeTimers();
+    const data = snapshot();
+    data.paths[0].wirePartNumber = "LARGE";
+    const { assist, verifier, part, text, save } = setup(data);
+    fireEvent.click(assist);
+    fireEvent.change(text, { target: { value: " " } });
+    expect(part).toHaveValue("");
+    fireEvent.change(text, { target: { value: "1" } });
+    expect(part).toHaveValue("424122");
+    expect(text).toHaveAttribute("title", "2 lines, 9 characters per line");
+    fireEvent.change(text, { target: { value: "123456789A" } });
+    expect(text).toHaveValue("123456789\nA");
+    fireEvent.change(text, { target: { value: "123456789\nABCDEFGHIJ" } });
+    expect(text).toHaveValue("123456789\nABCDEFGHI");
+    fireEvent.click(verifier);
+    expect(part.closest("td")).toHaveClass(styles.cellValid);
+    expect(text.closest("td")).toHaveClass(styles.cellValid);
+    await act(() => vi.advanceTimersByTimeAsync(900));
+    expect(save.mock.calls[0][0].snapshot.paths[0]).toMatchObject({
+      labelPartNumber: "424122", labelText: "123456789\nABCDEFGHI"
+    });
+  });
+
+  it("keeps a pending marking until a wire with a known diameter is supplied", () => {
+    const { assist, part, text, wirePart } = setup();
+    fireEvent.click(assist);
+    fireEvent.change(text, { target: { value: "TOP" } });
+    expect(part).toHaveValue("");
+    expect(part).toHaveAttribute("title", "Wire diameter needed");
+    fireEvent.change(wirePart, { target: { value: "HUGE" } });
+    expect(part).toHaveAttribute("title", "No matching wrap label");
+    fireEvent.change(wirePart, { target: { value: "SMALL" } });
+    expect(part).toHaveValue("424120");
+    expect(text).toHaveValue("TOP");
+    fireEvent.change(text, { target: { value: "TOPLONG" } });
+    expect(text).toHaveValue("TOPLON");
+  });
+
   it("limits new text, preserves saved overflow and checks text separately from diameter", () => {
     const data = snapshot();
     Object.assign(data.paths[0], { labelText: "KEEP THIS TEXT", wirePartNumber: "LARGE" });
     const { assist, verifier, part, text, wirePart } = setup(data);
     fireEvent.click(assist);
     expect(part).toHaveValue("");
+    expect(part).not.toHaveAttribute("placeholder");
     fireEvent.change(wirePart, { target: { value: "SMALL" } });
     expect(part).toHaveValue("424120");
     expect(text).toHaveValue("KEEP THIS TEXT");
@@ -212,7 +255,7 @@ describe("Wirelist wrap labels", () => {
     fireEvent.change(part, { target: { value: "424122" } });
     expect(part.closest("td")).toHaveClass(styles.cellValid);
     fireEvent.change(text, { target: { value: "X".repeat(19) } });
-    expect(text).toHaveValue("X".repeat(18));
+    expect(text).toHaveValue("XXXXXXXXX\nXXXXXXXXX");
     expect(text).toHaveAttribute("title", expect.stringContaining("2 lines, 9 characters per line"));
     expect(text.closest("td")).toHaveClass(styles.cellValid);
     fireEvent.change(wirePart, { target: { value: "UNKNOWN" } });
@@ -273,14 +316,14 @@ describe("Wirelist wrap labels", () => {
     fireEvent.click(verifier);
     const paste = [
       ["SMALL", "", ""], ["SMALL", "", "1234567"], ["LARGE", "", "X".repeat(28)],
-      ["THIN", "", ""], ["HUGE", "", ""], ["UNKNOWN", "", ""],
-      ["SMALL", "N/A", ""], ["LARGE", "-", ""], ["SMALL", "271859", "LONGER MARKING"]
+      ["THIN", "", "A"], ["HUGE", "", "B"], ["UNKNOWN", "", "C"],
+      ["SMALL", "N/A", "D"], ["LARGE", "-", "E"], ["SMALL", "271859", "LONGER MARKING"]
     ].map(([pn, label, marking]) => [pn, "", "", "", "", "", "", label, marking].join("\t")).join("\n");
     fireEvent.paste(wirePart, { clipboardData: { getData: () => paste } });
     expect(part).toHaveValue("271859");
     expect(text).toHaveValue("ORIGINAL MARKING");
     expect(screen.getByLabelText("Label Text for run 2")).toHaveValue("123456");
-    expect(screen.getByLabelText("Label Text for run 3")).toHaveValue("X".repeat(18));
+    expect(screen.getByLabelText("Label Text for run 3")).toHaveValue("XXXXXXXXX\nXXXXXXXXX");
     expect(screen.getByLabelText("Label Text for run 9")).toHaveValue("LONGER MARKING");
     const parts = ["271859", "424120", "424122", "271859", "", "", "N/A", "-", "271859"];
     parts.forEach((pn, i) => expect(screen.getByLabelText(`Label P/N for run ${i + 1}`)).toHaveValue(pn));

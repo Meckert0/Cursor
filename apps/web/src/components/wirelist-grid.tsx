@@ -102,7 +102,7 @@ const RETRY_DELAY_MS = 2000;
 const HISTORY_LIMIT = 30;
 
 function assistInstruction(id: WirelistColumn["id"], preference: GaugePreference) {
-  if (id === "labelPartNumber") return "Autofilled";
+  if (id === "labelPartNumber") return "Autofilled\nwith label text";
   if (id === "labelText") return "Up to 2 lines\nShift+Enter";
   if (id === "select" || !ASSIST_INPUTS.has(id)) return null;
   if (id === "fromLocation" || id === "toLocation") return "Enter location";
@@ -941,9 +941,11 @@ export function WirelistGrid({
               const measurements = shouldVerify && calculateLength
                 ? verifyWireMeasurements(row, wireOptions, calculateLength(row))
                 : undefined;
-              const { part: labelPart, text: labelText, limit } = shouldVerify || assistEnabled
+              const { part: labelPart, text: labelText, limit, missingPart } = shouldVerify || assistEnabled
                 ? labels.check(row, shouldVerify) : {};
-              const textTitle = labelText?.message ?? limit;
+              const partHint = assistEnabled ? missingPart : undefined;
+              const partTitle = labelPart?.message ?? partHint;
+              const textTitle = labelText?.message ?? limit ?? partHint;
               const awgCheck = measurements?.awg;
               const colorCheck = measurements?.color;
               const partCheck = measurements?.part;
@@ -1161,12 +1163,13 @@ export function WirelistGrid({
                     }}
                   />
                 </td>
-                <td className={assistedClass(labelPart?.state)} title={labelPart?.message ?? undefined}>
+                <td className={assistedClass(labelPart?.state)} title={partTitle}>
                   <input
                     value={row.labelPartNumber}
+                    placeholder={partHint}
                     aria-label={`Label P/N for run ${row.runNumber}`}
                     aria-invalid={labelPart?.state === "invalid" ? true : undefined}
-                    title={labelPart?.message ?? undefined}
+                    title={partTitle}
                     data-row-index={rowIndex}
                     data-cell-key="labelPartNumber"
                     onChange={(event) => updateCell(rowIndex, "labelPartNumber", event.target.value)}
@@ -1179,6 +1182,7 @@ export function WirelistGrid({
                 </td>
                 <td className={assistedClass(labelText?.state)} title={textTitle}>
                   <textarea
+                    wrap={assistEnabled && limit ? "off" : "soft"}
                     rows={row.labelText.includes("\n") ? 2 : 1}
                     value={row.labelText}
                     aria-label={`Label Text for run ${row.runNumber}`}

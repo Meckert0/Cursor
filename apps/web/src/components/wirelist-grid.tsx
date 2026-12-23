@@ -840,15 +840,6 @@ export function WirelistGrid({
             <button type="button" onClick={handleExportClick} disabled={isExportPending}>
               {isExportPending ? "Downloading..." : "Download file"}
             </button>
-            <button
-              type="button"
-              aria-pressed={columnsCountedOpen}
-              data-testid="wirelist-columns-counted-toggle"
-              aria-controls="wirelist-details-panel"
-              onClick={toggleWirelistDetails}
-            >
-              {columnsCountedOpen ? "Hide columns counted" : "Columns counted"}
-            </button>
           </div>
           <div className={styles.toolbarDivider} aria-hidden="true" />
           <div className={styles.zoomControls}>

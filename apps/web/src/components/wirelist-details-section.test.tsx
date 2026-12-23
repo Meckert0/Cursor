@@ -60,14 +60,14 @@ describe("WirelistDetailsSection", () => {
     expect(screen.queryByRole("region", { name: "Columns counted" })).not.toBeInTheDocument();
   });
 
-  it("shares live counts with the toolbar shortcut", () => {
+  it("shows live counts only through Wirelist Details", () => {
     renderWirelist();
-    fireEvent.click(screen.getByRole("button", { name: "Columns counted" }));
-    const details = screen.getByRole("button", { name: "Hide Wirelist Details" });
-    fireEvent.change(document.querySelector('[data-cell-key="labelPartNumber"]')!, { target: { value: "LBL-2" } });
+    expect(screen.queryByRole("button", { name: /columns counted/i })).not.toBeInTheDocument();
+    const details = screen.getByRole("button", { name: "Wirelist Details" });
+    fireEvent.click(details);
+    fireEvent.change(screen.getByLabelText("Label P/N for run 1"), { target: { value: "LBL-2" } });
     expect(screen.getByTestId("columns-counted-labels")).toHaveTextContent("LBL-2");
     fireEvent.click(details);
     expect(screen.queryByTestId("wirelist-columns-counted")).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Columns counted" })).toHaveAttribute("aria-pressed", "false");
   });
 });

@@ -48,8 +48,8 @@ const CABLE_LABEL_SPECS: readonly CableLabelSeedEntry[] = [
     partNumber: "424120",
     labelStyle: "Wraptor",
     wrapIn: 0.75,
-    fitDiameterMinIn: 0,
-    fitDiameterMaxIn: 0.125,
+    fitDiameterMinIn: 0.035,
+    fitDiameterMaxIn: 0.141,
     maxLines: 1,
     maxCharactersPerLine: 6,
     normalApplications: "Individual wires: 14-28 AWG, RG316, RG179, RG178, FLEX 402. 22-24 AWG T/P"
@@ -58,8 +58,8 @@ const CABLE_LABEL_SPECS: readonly CableLabelSeedEntry[] = [
     partNumber: "424122",
     labelStyle: "Wraptor",
     wrapIn: 1.25,
-    fitDiameterMinIn: 0,
-    fitDiameterMaxIn: 0.2,
+    fitDiameterMinIn: 0.142,
+    fitDiameterMaxIn: 0.5,
     maxLines: 3,
     maxCharactersPerLine: 9,
     normalApplications: "6-12AWG"
@@ -155,6 +155,7 @@ interface CableLabelCatalogStore {
   }): Promise<LibraryIngestResult>;
   updateLibraryComponent(input: {
     componentId: string;
+    description?: string;
     attributes?: Partial<LabelAttributes>;
     editedByUserId?: string;
   }): Promise<PartWithAttributes | null>;
@@ -170,7 +171,12 @@ const SYNCED_LABEL_KEYS: Array<keyof LabelAttributes> = [
   "textAllowanceNotes"
 ];
 
-/** Seed missing cable labels and backfill missing fit/limit attributes without overwriting user metadata. */
+const PREVIOUS_WRAPTOR_MAX_IN = new Map([
+  ["424120", 0.125],
+  ["424122", 0.2]
+]);
+
+/** Seed missing labels and refresh catalog specifications without overwriting shop metadata. */
 export async function ensureCableLabelCatalog(store: CableLabelCatalogStore) {
   const existing = await store.listLibraryComponents({
     requestingUserId: CATALOG_USER_ID,
@@ -191,7 +197,6 @@ export async function ensureCableLabelCatalog(store: CableLabelCatalogStore) {
     }
     const desired = item.attributes as LabelAttributes;
     const patch: Partial<LabelAttributes> = {};
-    let needsUpdate = false;
     for (const key of SYNCED_LABEL_KEYS) {
       const targetValue = desired[key];
       if (targetValue === undefined) {
@@ -200,12 +205,28 @@ export async function ensureCableLabelCatalog(store: CableLabelCatalogStore) {
       const currentValue = found.attributes[key];
       if (currentValue === undefined || (found.id === item.id && currentValue !== targetValue)) {
         (patch as Record<string, unknown>)[key] = targetValue;
-        needsUpdate = true;
       }
     }
-    if (needsUpdate) {
+    // Imported labels may have different IDs. Upgrade only the previous catalog range
+    // and replace the description only when it still matches the generated wording.
+    const previousMax = PREVIOUS_WRAPTOR_MAX_IN.get(item.partNumber);
+    let description: string | undefined;
+    if (previousMax !== undefined) {
+      if (found.attributes.fitDiameterMinIn === 0 && found.attributes.fitDiameterMaxIn === previousMax) {
+        patch.fitDiameterMinIn = desired.fitDiameterMinIn;
+        patch.fitDiameterMaxIn = desired.fitDiameterMaxIn;
+      }
+      const previousDescription = item.description.replace(
+        `dia ${desired.fitDiameterMinIn}–${desired.fitDiameterMaxIn} in`, `dia 0–${previousMax} in`
+      );
+      if (found.description === previousDescription && found.description !== item.description) {
+        description = item.description;
+      }
+    }
+    if (Object.keys(patch).length > 0 || description !== undefined) {
       await store.updateLibraryComponent({
         componentId: found.id,
+        description,
         attributes: patch,
         editedByUserId: CATALOG_USER_ID
       });

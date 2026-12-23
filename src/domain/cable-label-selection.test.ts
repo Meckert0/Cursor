@@ -32,11 +32,11 @@ test("wrapLabelText respects explicit newlines and auto-wraps long paragraphs", 
 });
 
 test("selectCableLabelForBundle starts with smallest text capacity and upgrades across sizes for 0.10 in bundle", () => {
-  // At 0.10 in: 424120 (1x6=6), 424122 (3x9=27), 271904 (2x14=28), 271903 (3x14=42), 271859 (3x20=60), 271862 (9x27=243)
+  // At 0.10 in: 424120 (1x6=6), 271904 (2x14=28), 271903 (3x14=42), 271859 (3x20=60), 271862 (9x27=243)
   const empty = selectCableLabelForBundle({ bundleDiameterIn: 0.1, text: "", labels: LABELS });
   assert.deepEqual(
     empty.candidates.map((c) => c.partNumber),
-    ["424120", "424122", "271904", "271903", "271859", "271862"]
+    ["424120", "271904", "271903", "271859", "271862"]
   );
   assert.equal(empty.selected?.partNumber, "424120");
   assert.equal(empty.largest?.partNumber, "271862");
@@ -47,13 +47,13 @@ test("selectCableLabelForBundle starts with smallest text capacity and upgrades 
     "424120"
   );
 
-  // 7 chars upgrades to 424122 (3x9)
+  // 424122 is too large for this bundle, so the next fitting label is 271904.
   assert.equal(
     selectCableLabelForBundle({ bundleDiameterIn: 0.1, text: "J1-J2AB", labels: LABELS }).selected?.partNumber,
-    "424122"
+    "271904"
   );
 
-  // 28 continuous chars overflows 424122 (3x9=27) and fits 271904 (2x14=28)
+  // 28 continuous chars still fit 271904 (2x14=28)
   assert.equal(
     selectCableLabelForBundle({ bundleDiameterIn: 0.1, text: "A".repeat(28), labels: LABELS }).selected?.partNumber,
     "271904"
@@ -86,6 +86,21 @@ test("selectCableLabelForBundle starts with smallest text capacity and upgrades 
     selectCableLabelForBundle({ bundleDiameterIn: 0.1, text: "SHORT", labels: LABELS }).selected?.partNumber,
     "424120"
   );
+});
+
+test("Wraptor selection uses the inclusive diameter limits and leaves the gap unmatched", () => {
+  for (const [bundleDiameterIn, expected] of [
+    [0.034, null], [0.035, "424120"], [0.141, "424120"], [0.1415, null],
+    [0.142, "424122"], [0.5, "424122"], [0.501, null]
+  ] as const) {
+    const selection = selectCableLabelForBundle({ bundleDiameterIn, text: "J1", labelStyle: "Wraptor", labels: LABELS });
+    assert.equal(selection.selected?.partNumber ?? null, expected, String(bundleDiameterIn));
+  }
+  const longText = selectCableLabelForBundle({
+    bundleDiameterIn: 0.1, text: "1234567", labelStyle: "Wraptor", labels: LABELS
+  });
+  assert.equal(longText.selected?.partNumber, "424120");
+  assert.equal(longText.overflow, true);
 });
 
 test("selectCableLabelForBundle respects optional labelStyle filter and large bundle Zip tie range", () => {

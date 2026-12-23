@@ -59,6 +59,12 @@ for (const migrated of [false, true]) {
         requestingUserId: "viewer", canViewAllUnreviewed: false, canViewInactive: false
       })).filter(isLabelPart);
       assert.equal(labels.length, 9);
+      for (const [partNumber, min, max] of [["424120", 0.035, 0.141], ["424122", 0.142, 0.5]] as const) {
+        const label = labels.find(part => part.partNumber === partNumber)!;
+        assert.equal(label.attributes.fitDiameterMinIn, min);
+        assert.equal(label.attributes.fitDiameterMaxIn, max);
+        assert.ok(label.description.includes(`dia ${min}–${max} in`));
+      }
       const wrapLabel = labels.find((part) => part.partNumber === "271859")!;
       assert.equal(wrapLabel.attributes.fitDiameterMinIn, 0);
       assert.equal(wrapLabel.attributes.fitDiameterMaxIn, 0.16);

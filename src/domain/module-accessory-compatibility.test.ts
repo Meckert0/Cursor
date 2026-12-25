@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { CompatibilityRule } from "./compatibility-rules.js";
-import { frameStrainReliefStatus, moduleAccessoryStatus } from "./module-accessory-compatibility.js";
+import { frameStrainReliefStatus, itaFrameIncludesBackshell, moduleAccessoryStatus } from "./module-accessory-compatibility.js";
 
 const module = { id: "module", partNumber: "510160101", category: "module", family: "iSeries", description: "160-position module", attributes: { positionCount: 160 } };
 const strainRelief = { id: "sr-102", category: "strain-relief", partNumber: "310123102" };
@@ -84,6 +84,23 @@ test("frame strain-relief plates fit the housing and ignore the modules installe
   assert.equal(frameStrainReliefStatus({ ...frame, category: "module" }, plate, [plateRule]), undefined);
   assert.equal(frameStrainReliefStatus(frame, { ...plate, category: "backshell" }, [plateRule]), undefined);
   assert.equal(moduleAccessoryStatus(module, plate, [plateRule]), undefined);
+});
+
+test("ITA frames that already include a backshell reject a separate strain-relief plate", () => {
+  const ita = { id: "prt-frame-410128101", category: "frame", partType: "ITA", side: "ITA", partNumber: "410128101" };
+  const receiver = { id: "prt-frame-310128101", category: "frame", partType: "RECEIVER", side: "RECEIVER", partNumber: "310128101" };
+  const plate = { id: "prt-strain-relief-310113531", category: "strain-relief", partNumber: "310113531" };
+  const plateRule: CompatibilityRule = {
+    parentPartId: ita.id, relationshipType: "STRAIN_RELIEF_PLATE", parentPositions: [],
+    compatibleParts: [plate.partNumber], targetPartIds: [plate.id], status: "allowed", isExhaustive: false
+  };
+  assert.equal(itaFrameIncludesBackshell(ita), true);
+  assert.equal(itaFrameIncludesBackshell({ ...ita, partType: undefined }), true);
+  assert.equal(itaFrameIncludesBackshell(receiver), false);
+  assert.equal(itaFrameIncludesBackshell({ ...receiver, category: "module" }), false);
+  assert.equal(frameStrainReliefStatus(ita, plate, [plateRule]), "forbidden");
+  assert.equal(frameStrainReliefStatus(ita, plate, [{ ...plateRule, parentPartId: plate.id, targetPartIds: [ita.id], compatibleParts: [ita.partNumber] }]), "forbidden");
+  assert.equal(frameStrainReliefStatus(receiver, plate, [{ ...plateRule, parentPartId: receiver.id }]), "allowed");
 });
 
 test("reciprocal fit checks do not infer compatibility through frames, other modules or electrical mating lists", () => {

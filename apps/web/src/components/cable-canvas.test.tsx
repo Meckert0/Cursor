@@ -146,6 +146,25 @@ describe("CableCanvas cable sections", () => {
     expect(screen.getByLabelText("Frame strain relief")).toHaveValue(plate.id);
   });
 
+  it("does not offer a strain relief on an ITA frame that already includes a backshell", () => {
+    const modulePart: LibraryComponentDto = { ...wirePart("module", "510160101", 0), category: "module", family: "iSeries", attributes: { pinCount: 1, pinIds: ["1"] } };
+    const ita: LibraryComponentDto = { ...modulePart, id: "prt-frame-410128101", category: "frame", partType: "ITA", side: "ITA", partNumber: "410128101", description: "ITA, i1, w/ Protective Cover", attributes: { slotIds: ["A"] } };
+    const plate: LibraryComponentDto = { ...modulePart, id: "prt-strain-relief-310113531", category: "strain-relief", partNumber: "310113531", description: "Strain Relief Plate, Receiver/ITA, i1/D1", attributes: {} };
+    const relationships = [
+      { parentPartId: ita.id, relationshipType: "STRAIN_RELIEF_PLATE", compatibleParts: [plate.partNumber], targetPartIds: [plate.id], parentPositions: [], status: "allowed" }
+    ];
+    const canvasSnapshot = { ...snapshot(), paths: [], connectors: [
+      { id: "frame", reference: "J1", partNumber: ita.partNumber, libraryComponentId: ita.id, strainReliefLibraryComponentId: plate.id, strainReliefPartNumber: plate.partNumber, pins: [], slots: [
+        { slotId: "A", reference: "J1A", partNumber: modulePart.partNumber, libraryComponentId: modulePart.id, pins: [] }
+      ] }
+    ] };
+    render(<CableCanvas revisionId="ita-backshell" snapshot={canvasSnapshot} snapshotHash="hash" connectorCatalog={[ita, modulePart]} strainReliefCatalog={[plate]} accessoryRelationships={relationships} quickAddConnectorAction={async () => ({ ok: true, connectorCatalog: [ita, modulePart] })} />);
+    fireEvent.pointerDown(screen.getByRole("button", { name: "Frame J1" }));
+    expect(screen.queryByLabelText("Frame strain relief")).not.toBeInTheDocument();
+    expect(screen.getByText("310113531 · incompatible strain relief")).toBeInTheDocument();
+    expect(screen.queryByLabelText("Slot A strain relief")).not.toBeInTheDocument();
+  });
+
   it("opens each frame module's SIM layout in a dialog while keeping previews in the module area", () => {
     const host: LibraryComponentDto = { id: "sim-host", category: "module", partType: "MODULE", electricalMode: "INSERT_HOST", partNumber: "SIM-HOST", family: "SIM", description: "SIM host", attributes: { simSlotCount: 2 }, isActive: true, isReviewed: true, stockStatus: "in_stock", createdByUserId: "u", createdAt: "2026-01-01", lastEditedByUserId: "u", lastEditedAt: "2026-01-01", updatedAt: "2026-01-01" };
     render(<CableCanvas revisionId="sim-disclosure" snapshot={{ ...snapshot(), paths: [], connectors: [{ id: "f", reference: "J1", partNumber: "FRAME", pins: [], slots: [
